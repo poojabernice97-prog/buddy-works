@@ -1,0 +1,48 @@
+import { type NextRequest, NextResponse } from "next/server";
+import { updateSession } from "@/lib/supabase/middleware";
+
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/auth/callback",
+  "/api/health",
+  "/api/cron/morning-checkin",
+]);
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (
+    PUBLIC_PATHS.has(pathname) ||
+    pathname.startsWith("/_next") ||
+    pathname === "/favicon.ico"
+  ) {
+    if (pathname === "/api/cron/morning-checkin") {
+      return NextResponse.next();
+    }
+    if (pathname === "/login" || pathname.startsWith("/auth/")) {
+      const { supabaseResponse } = await updateSession(request);
+      return supabaseResponse;
+    }
+    return NextResponse.next();
+  }
+
+  const { supabaseResponse, user } = await updateSession(request);
+
+  if (!user) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const login = request.nextUrl.clone();
+    login.pathname = "/login";
+    login.searchParams.set("next", pathname);
+    return NextResponse.redirect(login);
+  }
+
+  return supabaseResponse;
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
+};

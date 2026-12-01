@@ -1,4 +1,4 @@
-import type { DetectedPushbackTrigger, PushbackTriggerId } from "./types.ts";
+import type { DetectedPushbackTrigger, PushbackTriggerId } from "./types";
 
 export interface PushbackTriggerRule {
   readonly id: PushbackTriggerId;
