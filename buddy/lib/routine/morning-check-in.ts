@@ -4,7 +4,7 @@ import type {
   BuddyProfile,
   BuddyProjectRow,
   BuddyRaidRow,
-} from "../../server/memory-client.ts";
+} from "../../server/memory-client";
 
 export interface MorningMemorySourceRow {
   readonly source: string;

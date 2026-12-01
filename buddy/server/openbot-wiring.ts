@@ -6,6 +6,7 @@ import {
 import {
   type BuddyMemoryClient,
   createBuddyMemoryClientFromEnv,
+  resolveBuddySupabaseUrl,
 } from "./memory-client";
 import { loadMorningCheckInContext } from "./morning-context";
 
@@ -29,7 +30,7 @@ export {
 
 export function buddyMemoryConfigured(): boolean {
   return Boolean(
-    process.env.SUPABASE_URL?.trim() &&
+    resolveBuddySupabaseUrl() &&
       process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
   );
 }

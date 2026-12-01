@@ -87,12 +87,19 @@ const DEFAULT_AUTONOMY: BuddyAutonomyLevels = {
   slack_nudge: "draft",
 };
 
+export function resolveBuddySupabaseUrl(): string | undefined {
+  return (
+    process.env.SUPABASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
+  );
+}
+
 export function createBuddyMemoryClientFromEnv(): BuddyMemoryClient {
-  const url = process.env.SUPABASE_URL?.trim();
+  const url = resolveBuddySupabaseUrl();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !serviceRoleKey) {
     throw new Error(
-      "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set for Buddy memory.",
+      "SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY must be set for Buddy memory.",
     );
   }
   return new BuddyMemoryClient(
@@ -113,6 +120,34 @@ export class BuddyMemoryClient {
   /** Underlying client (server-only; for storage reads). */
   underlying(): SupabaseClient {
     return this.client;
+  }
+
+  /** All owners with a Buddy profile (for scheduled morning check-ins). */
+  async listProfileOwnerIds(): Promise<string[]> {
+    const { data, error } = await this.client
+      .from("profiles")
+      .select("owner_id");
+    if (error) {
+      throw error;
+    }
+    return (data ?? []).map((row) => row.owner_id as string);
+  }
+
+  async updatePushbackLevel(
+    ownerId: string,
+    pushbackLevel: PushbackLevel,
+  ): Promise<BuddyProfile> {
+    await this.getOrCreateProfile(ownerId);
+    const { data, error } = await this.client
+      .from("profiles")
+      .update({ pushback_level: pushbackLevel })
+      .eq("owner_id", ownerId)
+      .select("owner_id, pushback_level, working_hours, autonomy")
+      .single();
+    if (error) {
+      throw error;
+    }
+    return data as BuddyProfile;
   }
 
   async getOrCreateProfile(ownerId: string): Promise<BuddyProfile> {

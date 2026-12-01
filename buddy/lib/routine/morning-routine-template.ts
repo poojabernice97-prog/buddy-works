@@ -1,7 +1,7 @@
 import {
   MORNING_CHECK_IN_CRON,
   MORNING_ROUTINE_TITLE,
-} from "./morning-check-in.ts";
+} from "./morning-check-in";
 
 /**
  * Short standing instruction stored on the routine row; the server replaces it at fire time
