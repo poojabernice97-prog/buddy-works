@@ -9,6 +9,13 @@ const LEGACY_THREADS_KEY = "buddy-web-threads-v1";
 const UNREAD_KEY = "buddy-web-unread-v1";
 const BOT_CHATS_KEY = "buddy-web-bot-chats-v2";
 const MAIN_CANVAS_KEY = "buddy-web-main-canvas-v1";
+const BUDDY_HOME_KEY = "buddy-web-buddy-home-v1";
+
+export type BuddyHomeView = "analytics" | "chat";
+
+export type BuddyHomeState = {
+  view: BuddyHomeView;
+};
 
 export type ChatThread = {
   id: string;
@@ -198,6 +205,61 @@ export function formatRelativeTime(ts: number): string {
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
   return `${Math.floor(diff / 86_400_000)}d ago`;
+}
+
+export function startNewChatThread(state: BotChatState): BotChatState {
+  const thread = createThread();
+  return {
+    threads: [thread, ...state.threads],
+    activeThreadId: thread.id,
+  };
+}
+
+export function loadBuddyHome(): BuddyHomeState {
+  if (typeof window === "undefined") return { view: "analytics" };
+  try {
+    const raw = localStorage.getItem(BUDDY_HOME_KEY);
+    if (!raw) return { view: "analytics" };
+    const parsed = JSON.parse(raw) as Partial<BuddyHomeState>;
+    return parsed.view === "chat" ? { view: "chat" } : { view: "analytics" };
+  } catch {
+    return { view: "analytics" };
+  }
+}
+
+export function saveBuddyHome(state: BuddyHomeState): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(BUDDY_HOME_KEY, JSON.stringify(state));
+}
+
+/** Move legacy main-canvas messages into Buddy thread storage once. */
+export function migrateMainCanvasMessagesToBuddy(
+  chats: BotChatsState,
+  main: MainCanvasState,
+): { chats: BotChatsState; main: MainCanvasState } {
+  if (main.messages.length === 0) {
+    return { chats, main: { ...main, coworkerId: "buddy", messages: [] } };
+  }
+  const buddy = chats.buddy;
+  const hasBuddyMessages = buddy.threads.some((t) => t.messages.length > 0);
+  if (hasBuddyMessages) {
+    return { chats, main: { coworkerId: "buddy", messages: [] } };
+  }
+  const thread = createThread();
+  thread.messages = main.messages;
+  thread.title = threadTitleFromMessages(main.messages);
+  thread.updatedAt = Date.now();
+  const nextChats: BotChatsState = {
+    ...chats,
+    buddy: {
+      threads: [thread, ...buddy.threads],
+      activeThreadId: thread.id,
+    },
+  };
+  return {
+    chats: nextChats,
+    main: { coworkerId: "buddy", messages: [] },
+  };
 }
 
 export function ensureActiveThread(
