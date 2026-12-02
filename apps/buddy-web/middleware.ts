@@ -20,7 +20,14 @@ export async function middleware(request: NextRequest) {
       return NextResponse.next();
     }
     if (pathname === "/login" || pathname.startsWith("/auth/")) {
-      const { supabaseResponse } = await updateSession(request);
+      const { supabaseResponse, user } = await updateSession(request);
+      if (pathname === "/login" && user) {
+        const next = request.nextUrl.searchParams.get("next") ?? "/";
+        const dest = request.nextUrl.clone();
+        dest.pathname = next.startsWith("/") ? next : "/";
+        dest.search = "";
+        return NextResponse.redirect(dest);
+      }
       return supabaseResponse;
     }
     return NextResponse.next();

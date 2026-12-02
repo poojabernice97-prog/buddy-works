@@ -1,16 +1,28 @@
 "use client";
 
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect } from "react";
 
 function LoginForm() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const error = searchParams.get("error");
+  const next = searchParams.get("next") ?? "/";
+
+  useEffect(() => {
+    const supabase = createSupabaseBrowserClient();
+  void supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) {
+        router.replace(next.startsWith("/") ? next : "/");
+      }
+    });
+  }, [next, router]);
 
   async function signInWithGoogle() {
     const supabase = createSupabaseBrowserClient();
-    const redirectTo = `${window.location.origin}/auth/callback`;
+    const safeNext = next.startsWith("/") ? next : "/";
+    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
     await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo },

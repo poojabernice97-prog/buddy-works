@@ -8,7 +8,7 @@ const baseContext: MorningCheckInContext = {
   profile: {
     owner_id: "00000000-0000-0000-0000-000000000001",
     pushback_level: "standard",
-    working_hours: null,
+    working_hours: { timezone: "America/Los_Angeles" },
     autonomy: {},
   },
   projects: [

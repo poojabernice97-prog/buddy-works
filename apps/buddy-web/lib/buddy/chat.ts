@@ -1,10 +1,14 @@
+import type { CoworkerId } from "@buddy/lib/coworkers/definitions";
+import { parseCoworkerId } from "@buddy/lib/coworkers/definitions";
+import { buildCoworkerSystemPrompt } from "@buddy/lib/coworkers/prompts";
 import type { PushbackLevel } from "@buddy/server/memory-client";
-import { formatPushbackPreflight } from "@buddy/server/preflight";
-import { BUDDY_SYSTEM_PROMPT } from "@/lib/buddy/persona";
 import { buddyToolsForOpenAI } from "@/lib/buddy/openai-tools";
 import { createBuddyMemoryClientFromEnv } from "@buddy/server/memory-client";
 import { callBuddyMemoryTool } from "@buddy/server/tool-handlers";
 import OpenAI from "openai";
+
+export type { CoworkerId };
+export { parseCoworkerId };
 
 const MAX_TOOL_ROUNDS = 5;
 
@@ -17,22 +21,11 @@ function openaiModel(): string {
   return process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
 }
 
-function systemPrompt(
-  pushbackLevel: PushbackLevel,
-  latestUserMessage: string,
-): string {
-  const preflight = formatPushbackPreflight(latestUserMessage, pushbackLevel);
-  const parts = [BUDDY_SYSTEM_PROMPT, `Current pushback level: ${pushbackLevel}.`];
-  if (preflight) {
-    parts.push(`<buddy_pushback>\n${preflight}\n</buddy_pushback>`);
-  }
-  return parts.join("\n\n");
-}
-
 export async function runBuddyChat(
   ownerId: string,
   messages: ChatMessage[],
   pushbackLevel: PushbackLevel,
+  coworkerId: CoworkerId = "buddy",
 ): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
@@ -49,7 +42,10 @@ export async function runBuddyChat(
     [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
 
   const conversation: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-    { role: "system", content: systemPrompt(pushbackLevel, latestUser) },
+    {
+      role: "system",
+      content: buildCoworkerSystemPrompt(coworkerId, pushbackLevel, latestUser),
+    },
     ...messages.map((m) => ({
       role: m.role as "user" | "assistant" | "system",
       content: m.content,
@@ -118,5 +114,6 @@ export async function runMorningCheckIn(ownerId: string): Promise<string> {
     ownerId,
     [{ role: "user", content: instruction }],
     profile.pushback_level,
+    "hermes",
   );
 }

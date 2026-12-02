@@ -1,6 +1,12 @@
 "use client";
 
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  COWORKERS,
+  ONBOARDING_STARTERS,
+  type CoworkerId,
+  coworkerById,
+} from "@buddy/lib/coworkers/definitions";
 import { useCallback, useEffect, useState } from "react";
 
 type PushbackLevel = "gentle" | "standard" | "tough";
@@ -24,6 +30,7 @@ export default function HomePage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [pushback, setPushback] = useState<PushbackLevel>("standard");
+  const [coworkerId, setCoworkerId] = useState<CoworkerId>("buddy");
   const [loading, setLoading] = useState(false);
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [portfolioError, setPortfolioError] = useState<string | null>(null);
@@ -31,15 +38,21 @@ export default function HomePage() {
   const [uploadLabel, setUploadLabel] = useState("transcript");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(true);
+
+  const activeCoworker = coworkerById(coworkerId);
+  const portfolioEmpty =
+    portfolio !== null && portfolio.projects.length === 0;
 
   const loadPortfolio = useCallback(async () => {
     setPortfolioError(null);
     try {
       const res = await fetch("/api/portfolio");
-      if (!res.ok) throw new Error(await res.text());
       const data = (await res.json()) as Portfolio & {
+        error?: string;
         profile?: { pushback_level?: PushbackLevel };
       };
+      if (!res.ok) throw new Error(data.error ?? res.statusText);
       setPortfolio({
         projects: data.projects,
         raidByProject: data.raidByProject,
@@ -57,8 +70,12 @@ export default function HomePage() {
     void loadPortfolio();
   }, [loadPortfolio]);
 
-  async function sendMessage() {
-    const text = input.trim();
+  useEffect(() => {
+    if (portfolioEmpty) setShowOnboarding(true);
+  }, [portfolioEmpty]);
+
+  async function sendMessage(overrideText?: string) {
+    const text = (overrideText ?? input).trim();
     if (!text || loading) return;
     const nextMessages: ChatMessage[] = [
       ...messages,
@@ -72,7 +89,11 @@ export default function HomePage() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: nextMessages, pushbackLevel: pushback }),
+        body: JSON.stringify({
+          messages: nextMessages,
+          pushbackLevel: pushback,
+          coworkerId,
+        }),
       });
       const data = (await res.json()) as {
         message?: ChatMessage;
@@ -90,7 +111,16 @@ export default function HomePage() {
     }
   }
 
+  function applyStarter(prompt: string, nextCoworker?: CoworkerId) {
+    if (nextCoworker) setCoworkerId(nextCoworker);
+    setInput(prompt);
+    if (prompt.toLowerCase().includes("transcript")) {
+      setUploadOpen(true);
+    }
+  }
+
   async function runCheckIn() {
+    setCoworkerId("hermes");
     setLoading(true);
     setStatus(null);
     try {
@@ -151,7 +181,13 @@ export default function HomePage() {
     <div className="layout">
       <div className="chat-panel">
         <header className="chat-header">
-          <h1>Buddy</h1>
+          <div style={{ flex: "1 1 140px" }}>
+            <h1>Buddy</h1>
+            <p className="muted" style={{ margin: "0.25rem 0 0" }}>
+              Chatting with{" "}
+              <strong>{activeCoworker.name}</strong> — {activeCoworker.title}
+            </p>
+          </div>
           <label className="toolbar">
             <span className="muted">Pushback</span>
             <select
@@ -165,6 +201,13 @@ export default function HomePage() {
               <option value="tough">Tough</option>
             </select>
           </label>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => setShowOnboarding((v) => !v)}
+          >
+            {showOnboarding ? "Hide guide" : "How Buddy works"}
+          </button>
           <button
             type="button"
             className="btn-ghost"
@@ -186,10 +229,61 @@ export default function HomePage() {
         </header>
 
         <div className="messages">
+          <div className="coworker-grid" style={{ marginBottom: "0.5rem" }}>
+            {COWORKERS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`coworker-card ${c.accent} ${coworkerId === c.id ? "active" : ""}`}
+                onClick={() => setCoworkerId(c.id)}
+              >
+                <span className="label-upper">{c.title}</span>
+                <h3>{c.name}</h3>
+                <p className="role">{c.role}</p>
+              </button>
+            ))}
+          </div>
+
+          {showOnboarding ? (
+            <div className="onboarding">
+              <h2>Getting started</h2>
+              <p className="muted" style={{ margin: 0 }}>
+                Pick a coworker above, then try a starter. Buddy routes proactive work to
+                Hermes, strategy to Athena, and RAID hygiene to Hercules.
+              </p>
+              <div className="starter-row">
+                {ONBOARDING_STARTERS.map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    className="chip"
+                    onClick={() => applyStarter(s.prompt, s.coworkerId)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="starter-row">
+            {activeCoworker.starters.map((s) => (
+              <button
+                key={s.label}
+                type="button"
+                className="chip"
+                disabled={loading}
+                onClick={() => void sendMessage(s.prompt)}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
           {messages.length === 0 ? (
-            <p className="muted">
-              Ask about your portfolio, decisions, or upcoming work. Buddy will push back
-              before drafting.
+            <p className="muted" style={{ marginTop: "0.75rem" }}>
+              Ask about your portfolio, decisions, or upcoming work. Buddy and the
+              specialists use the same memory — each responds in character.
             </p>
           ) : null}
           {messages.map((m, i) => (
@@ -207,8 +301,9 @@ export default function HomePage() {
 
         <div className="composer">
           <textarea
+            className="composer-pill"
             value={input}
-            placeholder="Message Buddy…"
+            placeholder={`Message ${activeCoworker.name}…`}
             rows={2}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -240,7 +335,13 @@ export default function HomePage() {
         {!portfolio ? (
           <p className="muted">Loading…</p>
         ) : portfolio.projects.length === 0 ? (
-          <p className="muted">No projects yet — ask Buddy to create one.</p>
+          <div className="onboarding">
+            <span className="label-upper">Empty portfolio</span>
+            <p className="muted" style={{ margin: "0.5rem 0 0" }}>
+              No projects yet — use &ldquo;Add my first project&rdquo; in the guide or ask{" "}
+              {activeCoworker.name}.
+            </p>
+          </div>
         ) : (
           portfolio.projects.map((project) => (
             <PortfolioSection
