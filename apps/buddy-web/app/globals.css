@@ -1,4 +1,5 @@
 :root {
+  /* Buddy shell; chip/label patterns adapted from OpenFuse EXPERIENCE.md visual language */
   --bg: #0f1419;
   --panel: #1a2332;
   --border: #2d3a4f;
@@ -9,6 +10,12 @@
   --user-bubble: #243044;
   --assistant-bubble: #1e2a3d;
   --danger: #e07a7a;
+  --sky: rgba(91, 159, 212, 0.18);
+  --lavender: rgba(156, 140, 210, 0.2);
+  --green: rgba(120, 190, 150, 0.18);
+  --orange: rgba(220, 170, 100, 0.18);
+  --chip-bg: #243044;
+  --canvas: #141b26;
   font-family:
     system-ui,
     -apple-system,
@@ -244,4 +251,111 @@ textarea {
 .error {
   color: var(--danger);
   font-size: 0.9rem;
+}
+
+.label-upper {
+  color: var(--muted);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--chip-bg);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.chip:hover {
+  border-color: var(--accent);
+}
+
+.chip.active {
+  border-color: var(--accent);
+  background: var(--sky);
+}
+
+.coworker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.coworker-card {
+  padding: 0.65rem 0.75rem;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--canvas);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease;
+}
+
+.coworker-card:hover {
+  border-color: var(--accent);
+}
+
+.coworker-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.coworker-card.sky.active {
+  background: var(--sky);
+}
+.coworker-card.lavender.active {
+  background: var(--lavender);
+}
+.coworker-card.green.active {
+  background: var(--green);
+}
+.coworker-card.orange.active {
+  background: var(--orange);
+}
+
+.coworker-card h3 {
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+}
+
+.coworker-card .role {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.onboarding {
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.onboarding h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+
+.starter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+
+.composer-pill {
+  border-radius: 22px;
+  padding-left: 0.25rem;
 }

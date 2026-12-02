@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "@/lib/api-errors";
 import { requireUser } from "@/lib/auth";
 import { createBuddyMemoryClientFromEnv } from "@buddy/server/memory-client";
 import { NextResponse } from "next/server";
@@ -34,7 +35,9 @@ export async function GET() {
       decisionsByProject,
     } as const);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: apiErrorMessage(error) },
+      { status: 500 },
+    );
   }
 }

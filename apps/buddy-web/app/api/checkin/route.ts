@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "@/lib/api-errors";
 import { requireUser } from "@/lib/auth";
 import { runMorningCheckIn } from "@/lib/buddy/chat";
 import { NextResponse } from "next/server";
@@ -14,7 +15,9 @@ export async function POST() {
       message: { role: "assistant", content, kind: "morning-check-in" },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: apiErrorMessage(error) },
+      { status: 500 },
+    );
   }
 }

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { DEFAULT_WORKING_HOURS } from "../lib/profile/defaults";
 
 export type BuddyApproach = "predictive" | "adaptive" | "hybrid";
 export type BuddyFocusArea =
@@ -22,7 +23,7 @@ export interface BuddyAutonomyLevels {
 export interface BuddyProfile {
   readonly owner_id: string;
   readonly pushback_level: PushbackLevel;
-  readonly working_hours: Record<string, unknown> | null;
+  readonly working_hours: Record<string, unknown>;
   readonly autonomy: BuddyAutonomyLevels;
 }
 
@@ -168,7 +169,7 @@ export class BuddyMemoryClient {
     const insert = {
       owner_id: ownerId,
       pushback_level: "standard" as const,
-      working_hours: null,
+      working_hours: DEFAULT_WORKING_HOURS,
       autonomy: DEFAULT_AUTONOMY,
     };
 
@@ -216,6 +217,8 @@ export class BuddyMemoryClient {
       ...project,
       owner_id: ownerId,
       approach: project.approach ?? "hybrid",
+      milestones: project.milestones ?? [],
+      baseline_dates: project.baseline_dates ?? {},
     };
 
     const { data, error } = await this.client
@@ -303,7 +306,12 @@ export class BuddyMemoryClient {
   ): Promise<BuddyDecisionRow> {
     const { data, error } = await this.client
       .from("decisions")
-      .insert({ ...decision, owner_id: ownerId })
+      .insert({
+        ...decision,
+        owner_id: ownerId,
+        options_considered: decision.options_considered ?? [],
+        assumptions: decision.assumptions ?? [],
+      })
       .select(
         "id, owner_id, project_id, decision, options_considered, reasoning, assumptions, review_date, source, label",
       )

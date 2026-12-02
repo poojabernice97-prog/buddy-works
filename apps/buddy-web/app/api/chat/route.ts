@@ -1,5 +1,10 @@
+import { apiErrorMessage } from "@/lib/api-errors";
 import { requireUser } from "@/lib/auth";
-import { runBuddyChat, type ChatMessage } from "@/lib/buddy/chat";
+import {
+  parseCoworkerId,
+  runBuddyChat,
+  type ChatMessage,
+} from "@/lib/buddy/chat";
 import type { PushbackLevel } from "@buddy/server/memory-client";
 import { createBuddyMemoryClientFromEnv } from "@buddy/server/memory-client";
 import { NextResponse } from "next/server";
@@ -17,24 +22,48 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: { messages?: ChatMessage[]; pushbackLevel?: PushbackLevel };
+  let body: {
+    messages?: ChatMessage[];
+    pushbackLevel?: PushbackLevel;
+    coworkerId?: string;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
   const messages = body.messages ?? [];
+  if (messages.length === 0) {
+    return NextResponse.json(
+      { error: "At least one message is required." },
+      { status: 400 },
+    );
+  }
   const pushbackLevel = parsePushbackLevel(body.pushbackLevel);
-
-  const client = createBuddyMemoryClientFromEnv();
-  await client.updatePushbackLevel(user.id, pushbackLevel);
+  const coworkerId = parseCoworkerId(body.coworkerId);
 
   try {
-    const reply = await runBuddyChat(user.id, messages, pushbackLevel);
-    return NextResponse.json({ message: { role: "assistant", content: reply } });
+    const client = createBuddyMemoryClientFromEnv();
+    await client.getOrCreateProfile(user.id);
+    if (body.pushbackLevel !== undefined) {
+      await client.updatePushbackLevel(user.id, pushbackLevel);
+    }
+
+    const reply = await runBuddyChat(
+      user.id,
+      messages,
+      pushbackLevel,
+      coworkerId,
+    );
+    return NextResponse.json({
+      message: { role: "assistant", content: reply },
+      coworkerId,
+    });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: apiErrorMessage(error) },
+      { status: 500 },
+    );
   }
 }
