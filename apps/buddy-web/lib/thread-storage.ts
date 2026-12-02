@@ -5,43 +5,151 @@ export type ChatMessage = {
   content: string;
 };
 
-const THREADS_KEY = "buddy-web-threads-v1";
+const LEGACY_THREADS_KEY = "buddy-web-threads-v1";
 const UNREAD_KEY = "buddy-web-unread-v1";
+const BOT_CHATS_KEY = "buddy-web-bot-chats-v2";
+const MAIN_CANVAS_KEY = "buddy-web-main-canvas-v1";
 
-export type ThreadsState = Record<CoworkerId, ChatMessage[]>;
+export type ChatThread = {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  updatedAt: number;
+};
+
+export type BotChatState = {
+  threads: ChatThread[];
+  activeThreadId: string | null;
+};
+
+export type BotChatsState = Record<CoworkerId, BotChatState>;
+
+export type MainCanvasState = {
+  coworkerId: CoworkerId;
+  messages: ChatMessage[];
+};
+
 export type UnreadState = Record<CoworkerId, boolean>;
 
-const EMPTY_THREADS: ThreadsState = {
-  buddy: [],
-  hermes: [],
-  athena: [],
-  hercules: [],
-};
+const EMPTY_MAIN: MainCanvasState = { coworkerId: "buddy", messages: [] };
+
+const IDS: CoworkerId[] = ["buddy", "hermes", "athena", "hercules"];
+
+function emptyBotState(): BotChatState {
+  return { threads: [], activeThreadId: null };
+}
+
+function emptyBotChats(): BotChatsState {
+  return {
+    buddy: emptyBotState(),
+    hermes: emptyBotState(),
+    athena: emptyBotState(),
+    hercules: emptyBotState(),
+  };
+}
 
 function emptyUnread(): UnreadState {
   return { buddy: false, hermes: false, athena: false, hercules: false };
 }
 
-export function loadThreads(): ThreadsState {
-  if (typeof window === "undefined") return { ...EMPTY_THREADS };
+function threadTitleFromMessages(messages: ChatMessage[]): string {
+  const firstUser = messages.find((m) => m.role === "user");
+  if (!firstUser) return "New chat";
+  const text = firstUser.content.replace(/\s+/g, " ").trim();
+  return text.length > 48 ? `${text.slice(0, 48)}…` : text;
+}
+
+function newThreadId(): string {
+  return `t_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function migrateLegacyThreads(): BotChatsState {
+  const result = emptyBotChats();
+  if (typeof window === "undefined") return result;
   try {
-    const raw = localStorage.getItem(THREADS_KEY);
-    if (!raw) return { ...EMPTY_THREADS };
-    const parsed = JSON.parse(raw) as Partial<ThreadsState>;
-    return {
-      buddy: parsed.buddy ?? [],
-      hermes: parsed.hermes ?? [],
-      athena: parsed.athena ?? [],
-      hercules: parsed.hercules ?? [],
-    };
+    const raw = localStorage.getItem(LEGACY_THREADS_KEY);
+    if (!raw) return result;
+    const parsed = JSON.parse(raw) as Partial<
+      Record<CoworkerId, ChatMessage[]>
+    >;
+    for (const id of IDS) {
+      const messages = parsed[id] ?? [];
+      if (messages.length === 0) continue;
+      const threadId = newThreadId();
+      result[id] = {
+        activeThreadId: threadId,
+        threads: [
+          {
+            id: threadId,
+            title: threadTitleFromMessages(messages),
+            messages,
+            updatedAt: Date.now(),
+          },
+        ],
+      };
+    }
+    localStorage.removeItem(LEGACY_THREADS_KEY);
   } catch {
-    return { ...EMPTY_THREADS };
+    // ignore
+  }
+  return result;
+}
+
+export function loadBotChats(): BotChatsState {
+  if (typeof window === "undefined") return emptyBotChats();
+  try {
+    const raw = localStorage.getItem(BOT_CHATS_KEY);
+    if (!raw) {
+      const migrated = migrateLegacyThreads();
+      saveBotChats(migrated);
+      return migrated;
+    }
+    const parsed = JSON.parse(raw) as Partial<BotChatsState>;
+    const base = emptyBotChats();
+    for (const id of IDS) {
+      const entry = parsed[id];
+      if (entry?.threads?.length) {
+        base[id] = {
+          threads: entry.threads,
+          activeThreadId: entry.activeThreadId ?? entry.threads[0]?.id ?? null,
+        };
+      }
+    }
+    return base;
+  } catch {
+    return emptyBotChats();
   }
 }
 
-export function saveThreads(threads: ThreadsState): void {
+export function saveBotChats(state: BotChatsState): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+  localStorage.setItem(BOT_CHATS_KEY, JSON.stringify(state));
+}
+
+export function loadMainCanvas(): MainCanvasState {
+  if (typeof window === "undefined") return { ...EMPTY_MAIN };
+  try {
+    const raw = localStorage.getItem(MAIN_CANVAS_KEY);
+    if (!raw) return { ...EMPTY_MAIN };
+    const parsed = JSON.parse(raw) as Partial<MainCanvasState>;
+    return {
+      coworkerId:
+        parsed.coworkerId === "hermes" ||
+        parsed.coworkerId === "athena" ||
+        parsed.coworkerId === "hercules" ||
+        parsed.coworkerId === "buddy"
+          ? parsed.coworkerId
+          : "buddy",
+      messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+    };
+  } catch {
+    return { ...EMPTY_MAIN };
+  }
+}
+
+export function saveMainCanvas(state: MainCanvasState): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(MAIN_CANVAS_KEY, JSON.stringify(state));
 }
 
 export function loadUnread(): UnreadState {
@@ -72,4 +180,63 @@ export function lastPreview(messages: ChatMessage[]): string {
   const prefix = last.role === "user" ? "You: " : "";
   const text = last.content.replace(/\s+/g, " ").trim();
   return prefix + (text.length > 72 ? `${text.slice(0, 72)}…` : text);
+}
+
+export function createThread(): ChatThread {
+  const now = Date.now();
+  return {
+    id: newThreadId(),
+    title: "New chat",
+    messages: [],
+    updatedAt: now,
+  };
+}
+
+export function formatRelativeTime(ts: number): string {
+  const diff = Date.now() - ts;
+  if (diff < 60_000) return "Just now";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  return `${Math.floor(diff / 86_400_000)}d ago`;
+}
+
+export function ensureActiveThread(
+  state: BotChatState,
+): { state: BotChatState; thread: ChatThread } {
+  if (state.activeThreadId) {
+    const found = state.threads.find((t) => t.id === state.activeThreadId);
+    if (found) return { state, thread: found };
+  }
+  if (state.threads.length > 0) {
+    const thread = state.threads[0];
+    return {
+      state: { ...state, activeThreadId: thread.id },
+      thread,
+    };
+  }
+  const thread = createThread();
+  const next: BotChatState = {
+    threads: [thread],
+    activeThreadId: thread.id,
+  };
+  return { state: next, thread };
+}
+
+/** @deprecated Use loadBotChats / loadMainCanvas */
+export type ThreadsState = Record<CoworkerId, ChatMessage[]>;
+
+export function loadThreads(): ThreadsState {
+  const chats = loadBotChats();
+  const out: ThreadsState = { buddy: [], hermes: [], athena: [], hercules: [] };
+  for (const id of IDS) {
+    const active = chats[id].threads.find(
+      (t) => t.id === chats[id].activeThreadId,
+    );
+    out[id] = active?.messages ?? chats[id].threads[0]?.messages ?? [];
+  }
+  return out;
+}
+
+export function saveThreads(): void {
+  // Legacy no-op; expanded workspace uses saveBotChats.
 }

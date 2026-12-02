@@ -31,10 +31,10 @@ function LoginForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F7F7F8] px-4">
+    <div className="flex min-h-screen items-center justify-center bg-white px-4">
       <div className="w-full max-w-[400px] rounded-2xl border border-[#E5E7EB] bg-white px-8 py-10 text-center shadow-sm">
         <div className="mb-4 flex justify-center">
-          <CoworkerAvatar id="buddy" size={56} />
+          <CoworkerAvatar id="buddy" size={56} alt="Buddy" />
         </div>
         <h1 className="text-[22px] font-semibold text-[#111827]">Buddy</h1>
         <p className="mt-2 text-[14px] text-[#6B7280]">
@@ -45,7 +45,7 @@ function LoginForm() {
         ) : null}
         <button
           type="button"
-          className="mt-8 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-[14px] font-semibold text-[#111827] shadow-sm hover:bg-[#F7F7F8]"
+          className="mt-8 w-full rounded-xl bg-[#18181B] px-4 py-3 text-[14px] font-semibold text-white shadow-sm hover:bg-[#27272A]"
           onClick={() => void signInWithGoogle()}
         >
           Continue with Google
