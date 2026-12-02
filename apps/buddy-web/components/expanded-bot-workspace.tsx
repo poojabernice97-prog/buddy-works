@@ -2,20 +2,18 @@
 
 import { CoworkerAvatar } from "@/components/coworker-avatar";
 import { MarkdownContent } from "@/components/markdown-content";
+import { BOT_READY_PROMPTS } from "@/lib/bot-ready-prompts";
+import { FLOATING_BOT_IDS, type FloatingBotId } from "@/lib/floating-bot-ids";
 import {
-  createThread,
   ensureActiveThread,
   formatRelativeTime,
   lastPreview,
+  startNewChatThread,
   type BotChatsState,
   type ChatMessage,
   type ChatThread,
 } from "@/lib/thread-storage";
-import {
-  COWORKERS,
-  coworkerById,
-  type CoworkerId,
-} from "@buddy/lib/coworkers/definitions";
+import { coworkerById } from "@buddy/lib/coworkers/definitions";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type PushbackLevel = "gentle" | "standard" | "tough";
@@ -33,7 +31,7 @@ type Portfolio = {
 type MemoryTab = "projects" | "raid" | "decisions";
 
 type Props = {
-  botId: CoworkerId;
+  botId: FloatingBotId;
   botChats: BotChatsState;
   setBotChats: React.Dispatch<React.SetStateAction<BotChatsState>>;
   pushback: PushbackLevel;
@@ -43,8 +41,8 @@ type Props = {
   loading: boolean;
   status: string | null;
   onClose: () => void;
-  onSwitchBot: (id: CoworkerId) => void;
-  onSend: (messages: ChatMessage[], coworkerId: CoworkerId) => Promise<void>;
+  onSwitchBot: (id: FloatingBotId) => void;
+  onSend: (messages: ChatMessage[], coworkerId: FloatingBotId) => Promise<void>;
   onRunCheckIn: () => Promise<void>;
   onOpenUpload: () => void;
 };
@@ -71,6 +69,7 @@ export function ExpandedBotWorkspace({
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [memoryTab, setMemoryTab] = useState<MemoryTab>("projects");
   const feedRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const botState = botChats[botId];
   const { thread: activeThread } = ensureActiveThread(botState);
@@ -103,6 +102,10 @@ export function ExpandedBotWorkspace({
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, loading]);
 
+  useEffect(() => {
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [botId]);
+
   function patchActiveThread(updater: (t: ChatThread) => ChatThread) {
     setBotChats((prev) => {
       const current = ensureActiveThread(prev[botId]).state;
@@ -124,16 +127,13 @@ export function ExpandedBotWorkspace({
   }
 
   function startNewChat() {
-    const thread = createThread();
     setBotChats((prev) => ({
       ...prev,
-      [botId]: {
-        threads: [thread, ...prev[botId].threads],
-        activeThreadId: thread.id,
-      },
+      [botId]: startNewChatThread(prev[botId]),
     }));
     setInput("");
     setMobileNav(false);
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   function deleteThread(threadId: string) {
@@ -286,10 +286,18 @@ export function ExpandedBotWorkspace({
     </aside>
   );
 
+  const readyPrompts = BOT_READY_PROMPTS[botId];
+
   return (
-    <div className="fixed inset-0 z-[50] flex items-center justify-center bg-black/20 p-2 sm:p-4">
+    <>
+      <button
+        type="button"
+        className="fixed inset-0 z-[40] bg-black/20 md:left-[124px]"
+        aria-label="Close workspace"
+        onClick={onClose}
+      />
       <Panel
-        className="flex h-[92vh] w-full max-w-[1200px] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
+        className="fixed bottom-5 left-2 right-2 top-[72px] z-[45] mx-auto flex max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl md:left-[124px] md:right-5"
         role="dialog"
         aria-label={`${bot.name} workspace`}
       >
@@ -318,15 +326,15 @@ export function ExpandedBotWorkspace({
               </p>
             </div>
             <span className="flex items-center gap-1">
-              {COWORKERS.filter((c) => c.id !== botId).map((c) => (
+              {FLOATING_BOT_IDS.filter((c) => c !== botId).map((c) => (
                 <button
-                  key={c.id}
+                  key={c}
                   type="button"
-                  title={c.name}
+                  title={coworkerById(c).name}
                   className="hidden rounded-full border border-transparent p-0.5 hover:border-[#E5E7EB] sm:inline-flex"
-                  onClick={() => onSwitchBot(c.id)}
+                  onClick={() => onSwitchBot(c)}
                 >
-                  <CoworkerAvatar id={c.id} size={28} />
+                  <CoworkerAvatar id={c} size={28} />
                 </button>
               ))}
               <button
@@ -346,9 +354,12 @@ export function ExpandedBotWorkspace({
             {messages.length === 0 ? (
               <div className="flex flex-col items-center py-8 text-center">
                 <CoworkerAvatar id={botId} size={64} className="mb-3" />
-                <p className="max-w-md text-[14px] text-[#6B7280]">{bot.role}</p>
-                <Panel className="mt-6 flex flex-wrap justify-center gap-2">
-                  {bot.starters.map((s) => (
+                <h2 className="text-[18px] font-semibold text-[#111827]">
+                  Hi, let&apos;s get rolling!
+                </h2>
+                <p className="mt-2 max-w-md text-[14px] text-[#6B7280]">{bot.role}</p>
+                <Panel className="mt-6 flex max-w-lg flex-wrap justify-center gap-2">
+                  {readyPrompts.map((s) => (
                     <button
                       key={s.label}
                       type="button"
@@ -392,6 +403,7 @@ export function ExpandedBotWorkspace({
           <Panel className="shrink-0 border-t border-[#E5E7EB] p-4">
             <div className="flex items-end gap-2 rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 shadow-sm">
               <textarea
+                ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 rows={2}
@@ -417,7 +429,7 @@ export function ExpandedBotWorkspace({
           </Panel>
         </div>
       </Panel>
-    </div>
+    </>
   );
 }
 

@@ -7,27 +7,26 @@ import {
   WorkspaceDropTarget,
 } from "@/components/floating-bots";
 import { MarkdownContent } from "@/components/markdown-content";
-import {
-  PROMPT_TABS,
-  QUICK_PROMPTS,
-  type PromptCategory,
-} from "@/lib/quick-prompts";
+import { ProgramAnalyticsDashboard } from "@/components/program-analytics-dashboard";
+import { isFloatingBotId, type FloatingBotId } from "@/lib/floating-bot-ids";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   ensureActiveThread,
+  formatRelativeTime,
+  lastPreview,
   loadBotChats,
+  loadBuddyHome,
   loadMainCanvas,
+  migrateMainCanvasMessagesToBuddy,
   saveBotChats,
+  saveBuddyHome,
   saveMainCanvas,
+  startNewChatThread,
   type BotChatsState,
+  type BuddyHomeView,
   type ChatMessage,
   type MainCanvasState,
 } from "@/lib/thread-storage";
-import {
-  COWORKERS,
-  coworkerById,
-  type CoworkerId,
-} from "@buddy/lib/coworkers/definitions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type PushbackLevel = "gentle" | "standard" | "tough";
@@ -42,12 +41,28 @@ type Portfolio = {
   decisionsByProject: Record<string, Decision[]>;
 };
 
+function initBotChats(): BotChatsState {
+  const main = loadMainCanvas();
+  let chats = loadBotChats();
+  const migrated = migrateMainCanvasMessagesToBuddy(chats, main);
+  chats = migrated.chats;
+  if (migrated.main.messages.length !== main.messages.length) {
+    saveMainCanvas(migrated.main);
+    saveBotChats(chats);
+  }
+  return chats;
+}
+
+function initBuddyView(): BuddyHomeView {
+  const home = loadBuddyHome();
+  return home.view === "chat" ? "chat" : "analytics";
+}
+
 export function BuddyWorkspace() {
-  const [mainCanvas, setMainCanvas] = useState<MainCanvasState>(() =>
-    loadMainCanvas(),
-  );
-  const [botChats, setBotChats] = useState<BotChatsState>(() => loadBotChats());
-  const [expandedBot, setExpandedBot] = useState<CoworkerId | null>(null);
+  const [botChats, setBotChats] = useState<BotChatsState>(() => initBotChats());
+  const [buddyView, setBuddyView] = useState<BuddyHomeView>(() => initBuddyView());
+  const [expandedBot, setExpandedBot] = useState<FloatingBotId | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [input, setInput] = useState("");
   const [pushback, setPushback] = useState<PushbackLevel>("standard");
   const [loading, setLoading] = useState(false);
@@ -57,45 +72,43 @@ export function BuddyWorkspace() {
   const [uploadLabel, setUploadLabel] = useState("transcript");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const [promptSearch, setPromptSearch] = useState("");
-  const [promptTab, setPromptTab] = useState<PromptCategory>("all");
-  const [showQuickPrompts, setShowQuickPrompts] = useState(true);
   const [dragTargetActive, setDragTargetActive] = useState(false);
   const [draggingBotName, setDraggingBotName] = useState<string | null>(null);
   const [userLabel, setUserLabel] = useState("Signed in");
   const feedRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
-  const heroMode = mainCanvas.messages.length === 0;
-  const activeCoworker = coworkerById(mainCanvas.coworkerId);
-
-  const filteredPrompts = useMemo(() => {
-    const q = promptSearch.trim().toLowerCase();
-    return QUICK_PROMPTS.filter((p) => {
-      if (promptTab !== "all" && p.category !== promptTab) return false;
-      if (!q) return true;
-      return (
-        p.title.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q)
-      );
-    });
-  }, [promptSearch, promptTab]);
+  const buddyState = botChats.buddy;
+  const activeBuddyThread = useMemo(() => {
+    if (!buddyState.activeThreadId) return null;
+    return buddyState.threads.find((t) => t.id === buddyState.activeThreadId) ?? null;
+  }, [buddyState.activeThreadId, buddyState.threads]);
+  const buddyMessages = useMemo(
+    () => (buddyView === "chat" ? (activeBuddyThread?.messages ?? []) : []),
+    [buddyView, activeBuddyThread?.messages],
+  );
+  const composerEnabled = buddyView === "chat";
 
   useEffect(() => {
-    saveMainCanvas(mainCanvas);
-  }, [mainCanvas]);
+    saveMainCanvas({ coworkerId: "buddy", messages: [] } satisfies MainCanvasState);
+  }, []);
 
   useEffect(() => {
     saveBotChats(botChats);
   }, [botChats]);
 
   useEffect(() => {
-    if (!heroMode) {
+    saveBuddyHome({ view: buddyView });
+  }, [buddyView]);
+
+  useEffect(() => {
+    if (buddyView === "chat") {
       feedRef.current?.scrollTo({
         top: feedRef.current.scrollHeight,
         behavior: "smooth",
       });
     }
-  }, [mainCanvas.messages, loading, heroMode]);
+  }, [buddyMessages, loading, buddyView]);
 
   const loadPortfolio = useCallback(async () => {
     setPortfolioError(null);
@@ -133,7 +146,7 @@ export function BuddyWorkspace() {
   const chatApi = useCallback(
     async (
       messages: ChatMessage[],
-      coworkerId: CoworkerId,
+      coworkerId: "buddy" | FloatingBotId,
     ): Promise<ChatMessage | undefined> => {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -154,24 +167,48 @@ export function BuddyWorkspace() {
     [pushback],
   );
 
-  const sendMainMessage = useCallback(
-    async (overrideText?: string, coworkerOverride?: CoworkerId) => {
+  const patchBuddyThread = useCallback(
+    (updater: (messages: ChatMessage[]) => ChatMessage[]) => {
+      setBotChats((prev) => {
+        const state = prev.buddy;
+        const tid = state.activeThreadId;
+        if (!tid) return prev;
+        const nextMessages = updater(
+          state.threads.find((t) => t.id === tid)?.messages ?? [],
+        );
+        const updated = state.threads.map((t) =>
+          t.id === tid
+            ? {
+                ...t,
+                messages: nextMessages,
+                title:
+                  t.title === "New chat" && nextMessages.length > 0
+                    ? (nextMessages.find((m) => m.role === "user")?.content.slice(0, 48) ??
+                      t.title)
+                    : t.title,
+                updatedAt: Date.now(),
+              }
+            : t,
+        );
+        return { ...prev, buddy: { ...state, threads: updated } };
+      });
+    },
+    [],
+  );
+
+  const sendBuddyMessage = useCallback(
+    async (overrideText?: string) => {
       const text = (overrideText ?? input).trim();
-      if (!text || loading) return;
-      const coworkerId = coworkerOverride ?? mainCanvas.coworkerId;
-      const next: ChatMessage[] = [
-        ...mainCanvas.messages,
-        { role: "user", content: text },
-      ];
-      setMainCanvas({ coworkerId, messages: next });
+      if (!text || loading || !composerEnabled) return;
+      const next: ChatMessage[] = [...buddyMessages, { role: "user", content: text }];
+      patchBuddyThread(() => next);
       setInput("");
       setLoading(true);
       setStatus(null);
-      setShowQuickPrompts(false);
       try {
-        const reply = await chatApi(next, coworkerId);
+        const reply = await chatApi(next, "buddy");
         if (reply) {
-          setMainCanvas({ coworkerId, messages: [...next, reply] });
+          patchBuddyThread(() => [...next, reply]);
         }
         await loadPortfolio();
       } catch (e) {
@@ -180,11 +217,19 @@ export function BuddyWorkspace() {
         setLoading(false);
       }
     },
-    [chatApi, input, loadPortfolio, loading, mainCanvas.coworkerId, mainCanvas.messages],
+    [
+      buddyMessages,
+      chatApi,
+      composerEnabled,
+      input,
+      loadPortfolio,
+      loading,
+      patchBuddyThread,
+    ],
   );
 
   const sendExpandedMessage = useCallback(
-    async (messages: ChatMessage[], coworkerId: CoworkerId) => {
+    async (messages: ChatMessage[], coworkerId: FloatingBotId) => {
       setLoading(true);
       setStatus(null);
       try {
@@ -213,6 +258,44 @@ export function BuddyWorkspace() {
     },
     [chatApi, loadPortfolio],
   );
+
+  function focusComposer() {
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }
+
+  function startBuddyNewChat() {
+    setBotChats((prev) => ({
+      ...prev,
+      buddy: startNewChatThread(prev.buddy),
+    }));
+    setBuddyView("chat");
+    setInput("");
+    setStatus(null);
+    setHistoryOpen(false);
+    focusComposer();
+  }
+
+  function backToAnalytics() {
+    setBuddyView("analytics");
+    setHistoryOpen(false);
+    setInput("");
+    setStatus(null);
+  }
+
+  function goHome() {
+    backToAnalytics();
+    setExpandedBot(null);
+  }
+
+  function openBuddyThread(threadId: string) {
+    setBotChats((prev) => ({
+      ...prev,
+      buddy: { ...prev.buddy, activeThreadId: threadId },
+    }));
+    setBuddyView("chat");
+    setHistoryOpen(false);
+    focusComposer();
+  }
 
   async function runCheckIn() {
     setLoading(true);
@@ -253,7 +336,6 @@ export function BuddyWorkspace() {
     const form = new FormData();
     form.set("file", uploadFile);
     form.set("label", uploadLabel);
-    const targetId = expandedBot ?? mainCanvas.coworkerId;
     try {
       const res = await fetch("/api/upload", { method: "POST", body: form });
       const data = (await res.json()) as { error?: string };
@@ -263,7 +345,7 @@ export function BuddyWorkspace() {
       const note = `Uploaded **${uploadFile.name}** (${formatBytes(uploadFile.size)}).`;
       if (expandedBot) {
         setBotChats((prev) => {
-          const { state, thread } = ensureActiveThread(prev[targetId]);
+          const { state, thread } = ensureActiveThread(prev[expandedBot]);
           const updated = state.threads.map((t) =>
             t.id === thread.id
               ? {
@@ -273,13 +355,10 @@ export function BuddyWorkspace() {
                 }
               : t,
           );
-          return { ...prev, [targetId]: { ...state, threads: updated } };
+          return { ...prev, [expandedBot]: { ...state, threads: updated } };
         });
-      } else {
-        setMainCanvas((prev) => ({
-          ...prev,
-          messages: [...prev.messages, { role: "user", content: note }],
-        }));
+      } else if (buddyView === "chat") {
+        patchBuddyThread((msgs) => [...msgs, { role: "user", content: note }]);
       }
       await loadPortfolio();
     } catch (e) {
@@ -304,24 +383,8 @@ export function BuddyWorkspace() {
     });
   }
 
-  function goHome() {
-    setMainCanvas({ coworkerId: "buddy", messages: [] });
-    setInput("");
-    setStatus(null);
-    setShowQuickPrompts(true);
-    setExpandedBot(null);
-  }
-
-  function newMainChat() {
-    setMainCanvas((prev) => ({ ...prev, messages: [] }));
-    setInput("");
-    setStatus(null);
-    setShowQuickPrompts(true);
-  }
-
-  function onQuickPrompt(prompt: string, coworkerId: CoworkerId) {
-    setMainCanvas((prev) => ({ ...prev, coworkerId }));
-    void sendMainMessage(prompt, coworkerId);
+  function onExpandBot(id: FloatingBotId) {
+    setExpandedBot(id);
   }
 
   return (
@@ -335,23 +398,22 @@ export function BuddyWorkspace() {
           <CoworkerAvatar id="buddy" size={32} />
           <span className="text-[16px] font-semibold text-[#111827]">Buddy</span>
         </button>
-        <div className="hidden min-w-0 flex-1 justify-center px-4 sm:flex sm:max-w-md">
-          <span className="relative w-full">
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
-            <input
-              type="search"
-              value={promptSearch}
-              onChange={(e) => setPromptSearch(e.target.value)}
-              placeholder="Search prompts"
-              className="w-full rounded-full border border-[#E5E7EB] bg-[#FAFAFA] py-2 pl-9 pr-3 text-[13px] outline-none focus:border-[#D1D5DB]"
-            />
-          </span>
+        <div className="hidden min-w-0 flex-1 justify-center px-4 sm:flex">
+          {buddyView === "chat" ? (
+            <button
+              type="button"
+              onClick={backToAnalytics}
+              className="rounded-full border border-[#E5E7EB] px-3 py-1.5 text-[12px] font-medium text-[#6B7280] hover:bg-[#F9FAFB]"
+            >
+              ← Back to Analytics
+            </button>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             className="rounded-full bg-[#18181B] px-3.5 py-2 text-[13px] font-medium text-white hover:bg-[#27272A]"
-            onClick={newMainChat}
+            onClick={startBuddyNewChat}
           >
             + New chat
           </button>
@@ -376,110 +438,53 @@ export function BuddyWorkspace() {
       <main className="relative flex min-h-0 flex-1 flex-col">
         <WorkspaceDropTarget active={dragTargetActive} botName={draggingBotName} />
 
-        {heroMode ? (
-          <Panel className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pb-6 pt-10 sm:px-6">
-            <div className="mb-6 flex flex-col items-center text-center">
-              <span className="mb-4 inline-flex rounded-full bg-gradient-to-b from-[#F9FAFB] to-white p-2 shadow-sm">
-                <CoworkerAvatar id="buddy" size={56} />
-              </span>
-              <h1 className="text-[26px] leading-tight text-[#111827]">
-                <span className="font-semibold">Hello,</span>
-                <br />
-                <span className="font-normal text-[#6B7280]">How can I help?</span>
-              </h1>
-            </div>
-
-            <div className="w-full max-w-2xl rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                rows={3}
-                placeholder="Your AI coworker is ready to help..."
-                className="w-full resize-none border-0 bg-transparent text-[15px] text-[#111827] outline-none placeholder:text-[#9CA3AF]"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void sendMainMessage();
-                  }
-                }}
-              />
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F3F4F6] pt-3">
-                <button
-                  type="button"
-                  className="rounded-full border border-[#E5E7EB] px-3 py-1.5 text-[12px] font-medium text-[#111827] hover:bg-[#F9FAFB]"
-                  onClick={() => setUploadOpen(true)}
-                >
-                  Add Files
-                </button>
-                <label className="flex items-center gap-2 text-[12px] text-[#6B7280]">
-                  <span className="hidden sm:inline">Coworker</span>
-                  <select
-                    value={mainCanvas.coworkerId}
-                    onChange={(e) =>
-                      setMainCanvas((prev) => ({
-                        ...prev,
-                        coworkerId: e.target.value as CoworkerId,
-                      }))
-                    }
-                    className="rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 text-[12px] font-medium text-[#111827]"
+        {buddyView === "analytics" ? (
+          <Panel className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-8 pt-8 sm:px-8">
+            <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
+              <div className="flex flex-col items-center text-center">
+                <CoworkerAvatar id="buddy" size={56} className="mb-4" />
+                <h1 className="text-[24px] font-semibold text-[#111827]">Buddy</h1>
+                <p className="mt-2 max-w-xl text-[14px] text-[#6B7280]">
+                  Your central AI coworker for any question and cross-project analytics
+                </p>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="rounded-full bg-[#18181B] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#27272A]"
+                    onClick={startBuddyNewChat}
                   >
-                    {COWORKERS.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  disabled={loading || !input.trim()}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#18181B] text-white disabled:opacity-35"
-                  onClick={() => void sendMainMessage()}
-                  aria-label="Send"
-                >
-                  <SendIcon />
-                </button>
+                    + New chat
+                  </button>
+                  {botChats.buddy.threads.length > 0 ? (
+                    <button
+                      type="button"
+                      className="rounded-full border border-[#E5E7EB] px-4 py-2.5 text-[13px] font-medium text-[#111827] hover:bg-[#F9FAFB]"
+                      onClick={() => setHistoryOpen((v) => !v)}
+                    >
+                      Chat history ({botChats.buddy.threads.length})
+                    </button>
+                  ) : null}
+                </div>
+                {historyOpen ? (
+                  <BuddyHistoryList
+                    threads={botChats.buddy.threads}
+                    activeId={botChats.buddy.activeThreadId}
+                    onSelect={openBuddyThread}
+                  />
+                ) : null}
               </div>
+              <ProgramAnalyticsDashboard
+                workspace={
+                  portfolio
+                    ? {
+                        projects: portfolio.projects,
+                        raidByProject: portfolio.raidByProject,
+                        decisionsByProject: portfolio.decisionsByProject,
+                      }
+                    : null
+                }
+              />
             </div>
-
-            {showQuickPrompts ? (
-              <div className="mt-10 w-full max-w-4xl">
-                <div className="mb-3 flex flex-wrap gap-2">
-                  {PROMPT_TABS.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setPromptTab(t.id)}
-                      className={`rounded-full px-3 py-1 text-[12px] font-medium ${
-                        promptTab === t.id
-                          ? "bg-[#18181B] text-white"
-                          : "border border-[#E5E7EB] text-[#6B7280] hover:bg-[#F9FAFB]"
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {filteredPrompts.slice(0, 8).map((card) => (
-                    <button
-                      key={card.id}
-                      type="button"
-                      className="rounded-xl border border-gray-200 bg-white/80 p-4 text-left hover:bg-gray-50"
-                      onClick={() => onQuickPrompt(card.prompt, card.coworkerId)}
-                    >
-                      <PromptIcon id={card.id} />
-                      <p className="mt-2 text-[13px] font-semibold text-[#111827]">
-                        {card.title}
-                      </p>
-                      <p className="mt-1 text-[12px] leading-snug text-[#6B7280]">
-                        {card.description}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
           </Panel>
         ) : (
           <>
@@ -487,55 +492,55 @@ export function BuddyWorkspace() {
               ref={feedRef}
               className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8"
             >
-              <button
-                type="button"
-                className={`mb-4 rounded-full border border-[#E5E7EB] px-3 py-1 text-[12px] text-[#6B7280] hover:bg-[#F9FAFB] ${
-                  showQuickPrompts ? "opacity-60" : ""
-                }`}
-                onClick={() => setShowQuickPrompts((v) => !v)}
-              >
-                {showQuickPrompts ? "Hide" : "Show"} quick prompts
-              </button>
-              {showQuickPrompts ? (
-                <div className="mb-6 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {filteredPrompts.slice(0, 4).map((card) => (
-                    <button
-                      key={card.id}
-                      type="button"
-                      className="rounded-xl border border-gray-200 bg-white p-3 text-left text-[12px] hover:bg-gray-50"
-                      onClick={() => onQuickPrompt(card.prompt, card.coworkerId)}
-                    >
-                      <span className="font-semibold text-[#111827]">{card.title}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              {mainCanvas.messages.map((m, i) => (
-                <div
-                  key={`${m.role}-${i}`}
-                  className={`mb-3 flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-                >
-                  <div
-                    className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed ${
-                      m.role === "user"
-                        ? "rounded-br-md bg-[#18181B] text-white"
-                        : "rounded-bl-md border border-[#E5E7EB] bg-[#FAFAFA] text-[#111827]"
-                    }`}
+              <div className="mx-auto max-w-3xl">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:hidden">
+                  <button
+                    type="button"
+                    onClick={backToAnalytics}
+                    className="text-[12px] font-medium text-[#6B7280] hover:text-[#111827]"
                   >
-                    <MarkdownContent content={m.content} />
-                  </div>
+                    ← Back to Analytics
+                  </button>
+                  <button
+                    type="button"
+                    className="text-[12px] font-medium text-[#111827]"
+                    onClick={() => setHistoryOpen((v) => !v)}
+                  >
+                    History
+                  </button>
                 </div>
-              ))}
-              {loading ? (
-                <p className="text-[13px] text-[#6B7280]">
-                  {activeCoworker.name} is typing…
-                </p>
-              ) : null}
-              {status ? (
-                <p className="mt-2 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-[13px] text-[#B91C1C]">
-                  {status}
-                </p>
-              ) : null}
+                {historyOpen ? (
+                  <BuddyHistoryList
+                    threads={botChats.buddy.threads}
+                    activeId={botChats.buddy.activeThreadId}
+                    onSelect={openBuddyThread}
+                  />
+                ) : null}
+                {buddyMessages.map((m, i) => (
+                  <div
+                    key={`${m.role}-${i}`}
+                    className={`mb-3 flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+                  >
+                    <div
+                      className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed ${
+                        m.role === "user"
+                          ? "rounded-br-md bg-[#18181B] text-white"
+                          : "rounded-bl-md border border-[#E5E7EB] bg-[#FAFAFA] text-[#111827]"
+                      }`}
+                    >
+                      <MarkdownContent content={m.content} />
+                    </div>
+                  </div>
+                ))}
+                {loading ? (
+                  <p className="text-[13px] text-[#6B7280]">Buddy is typing…</p>
+                ) : null}
+                {status ? (
+                  <p className="mt-2 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-[13px] text-[#B91C1C]">
+                    {status}
+                  </p>
+                ) : null}
+              </div>
             </Panel>
             <Panel className="shrink-0 border-t border-[#E5E7EB] bg-white px-4 py-4 sm:px-8">
               <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 shadow-sm">
@@ -547,15 +552,16 @@ export function BuddyWorkspace() {
                   Files
                 </button>
                 <textarea
+                  ref={composerRef}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   rows={1}
-                  placeholder={`Message ${activeCoworker.name}`}
+                  placeholder="Ask Buddy anything about your program…"
                   className="max-h-28 min-w-0 flex-1 resize-none border-0 bg-transparent text-[14px] outline-none"
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
-                      void sendMainMessage();
+                      void sendBuddyMessage();
                     }
                   }}
                 />
@@ -563,7 +569,7 @@ export function BuddyWorkspace() {
                   type="button"
                   disabled={loading || !input.trim()}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#18181B] text-white disabled:opacity-35"
-                  onClick={() => void sendMainMessage()}
+                  onClick={() => void sendBuddyMessage()}
                   aria-label="Send"
                 >
                   <SendIcon />
@@ -575,7 +581,7 @@ export function BuddyWorkspace() {
       </main>
 
       <FloatingBots
-        onExpand={(id) => setExpandedBot(id)}
+        onExpand={onExpandBot}
         dragTargetActive={dragTargetActive}
         setDragTargetActive={setDragTargetActive}
         setDraggingBotName={setDraggingBotName}
@@ -593,7 +599,9 @@ export function BuddyWorkspace() {
           loading={loading}
           status={status}
           onClose={() => setExpandedBot(null)}
-          onSwitchBot={setExpandedBot}
+          onSwitchBot={(id) => {
+            if (isFloatingBotId(id)) setExpandedBot(id);
+          }}
           onSend={sendExpandedMessage}
           onRunCheckIn={runCheckIn}
           onOpenUpload={() => setUploadOpen(true)}
@@ -612,6 +620,38 @@ export function BuddyWorkspace() {
         />
       ) : null}
     </div>
+  );
+}
+
+function BuddyHistoryList({
+  threads,
+  activeId,
+  onSelect,
+}: {
+  threads: import("@/lib/thread-storage").ChatThread[];
+  activeId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  if (threads.length === 0) return null;
+  return (
+    <ul className="mt-4 w-full max-w-md space-y-1 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2 text-left">
+      {threads.map((t) => (
+        <li key={t.id}>
+          <button
+            type="button"
+            onClick={() => onSelect(t.id)}
+            className={`w-full rounded-lg px-3 py-2 text-left ${
+              t.id === activeId ? "bg-white shadow-sm" : "hover:bg-white/80"
+            }`}
+          >
+            <p className="truncate text-[13px] font-medium text-[#111827]">{t.title}</p>
+            <p className="truncate text-[11px] text-[#6B7280]">
+              {lastPreview(t.messages) || formatRelativeTime(t.updatedAt)}
+            </p>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -682,22 +722,6 @@ function UploadModal({
   );
 }
 
-function PromptIcon({ id }: { id: string }) {
-  return (
-    <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] text-[#6B7280]">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-        {id.includes("raid") ? (
-          <path d="M12 9v4m0 4h.01M10.3 4.7h3.4L20 10v8a2 2 0 01-2 2H6a2 2 0 01-2-2v-8l6.3-5.3z" />
-        ) : id.includes("check") || id.includes("morning") ? (
-          <circle cx="12" cy="12" r="9" />
-        ) : (
-          <path d="M4 6h16M4 12h10M4 18h14" />
-        )}
-      </svg>
-    </span>
-  );
-}
-
 function Panel({
   children,
   className,
@@ -727,15 +751,6 @@ function formatBytes(n: number): string {
 function userInitial(label: string): string {
   const ch = label.trim()[0];
   return ch ? ch.toUpperCase() : "?";
-}
-
-function SearchIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <circle cx="11" cy="11" r="7" />
-      <path d="M20 20l-3-3" />
-    </svg>
-  );
 }
 
 function SendIcon() {
