@@ -1,5 +1,6 @@
 "use client";
 
+import { CoworkerAvatar } from "@/components/coworker-avatar";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
@@ -12,7 +13,7 @@ function LoginForm() {
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
-  void supabase.auth.getUser().then(({ data: { user } }) => {
+    void supabase.auth.getUser().then(({ data: { user } }) => {
       if (user) {
         router.replace(next.startsWith("/") ? next : "/");
       }
@@ -30,16 +31,25 @@ function LoginForm() {
   }
 
   return (
-    <div className="login-page">
-      <div className="login-card">
-        <h1>Buddy</h1>
-        <p className="muted">Program management partner — sign in to continue.</p>
-        {error ? <p className="error">Sign-in failed. Try again.</p> : null}
-        <p style={{ marginTop: "1.5rem" }}>
-          <button type="button" className="btn" onClick={() => void signInWithGoogle()}>
-            Continue with Google
-          </button>
+    <div className="flex min-h-screen items-center justify-center bg-[#F7F7F8] px-4">
+      <div className="w-full max-w-[400px] rounded-2xl border border-[#E5E7EB] bg-white px-8 py-10 text-center shadow-sm">
+        <div className="mb-4 flex justify-center">
+          <CoworkerAvatar id="buddy" size={56} />
+        </div>
+        <h1 className="text-[22px] font-semibold text-[#111827]">Buddy</h1>
+        <p className="mt-2 text-[14px] text-[#6B7280]">
+          Program management partner — sign in to continue.
         </p>
+        {error ? (
+          <p className="mt-3 text-[13px] text-[#B91C1C]">Sign-in failed. Try again.</p>
+        ) : null}
+        <button
+          type="button"
+          className="mt-8 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-[14px] font-semibold text-[#111827] shadow-sm hover:bg-[#F7F7F8]"
+          onClick={() => void signInWithGoogle()}
+        >
+          Continue with Google
+        </button>
       </div>
     </div>
   );
@@ -47,7 +57,13 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="login-page muted">Loading…</div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center text-[#6B7280]">
+          Loading…
+        </div>
+      }
+    >
       <LoginForm />
     </Suspense>
   );
