@@ -170,7 +170,7 @@ export function ExpandedBotWorkspace({
 
   const sidebar = (
     <aside
-      className={`flex h-full w-[260px] shrink-0 flex-col border-r border-[#E5E7EB] bg-[#F9FAFB] ${
+      className={`flex h-full w-[300px] shrink-0 flex-col border-r border-[#E5E7EB] bg-[#F9FAFB] ${
         mobileNav ? "absolute inset-y-0 left-0 z-10 shadow-xl" : "hidden md:flex"
       }`}
     >
@@ -232,8 +232,8 @@ export function ExpandedBotWorkspace({
         )}
       </Panel>
 
-      <footer className="border-t border-[#E5E7EB] px-3 py-3">
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#9CA3AF]">
+      <footer className="space-y-2 border-t border-[#E5E7EB] px-4 py-4">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9CA3AF]">
           Settings & tools
         </p>
         <label className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-[12px]">
@@ -292,12 +292,12 @@ export function ExpandedBotWorkspace({
     <>
       <button
         type="button"
-        className="fixed inset-0 z-[40] bg-black/20 md:left-[124px]"
+        className="fixed inset-0 z-[40] bg-black/15 md:left-[112px]"
         aria-label="Close workspace"
         onClick={onClose}
       />
       <Panel
-        className="fixed bottom-5 left-2 right-2 top-[72px] z-[45] mx-auto flex max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl md:left-[124px] md:right-5"
+        className="fixed inset-y-0 left-0 right-0 z-[45] flex flex-col overflow-hidden border-[#E5E7EB] bg-white md:left-[112px] md:border-l"
         role="dialog"
         aria-label={`${bot.name} workspace`}
       >
@@ -455,7 +455,7 @@ function MemoryPanel({
     : 0;
 
   return (
-    <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-[#E5E7EB] bg-white p-2 text-[12px]">
+    <div className="mt-2 max-h-52 overflow-y-auto rounded-lg border border-[#E5E7EB] bg-white p-3 text-[12px]">
       <div className="mb-2 flex gap-1">
         {(
           [

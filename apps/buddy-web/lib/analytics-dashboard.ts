@@ -1,3 +1,5 @@
+import { SAMPLE_PORTFOLIO } from "@/lib/analytics/sample-data";
+
 export type WorkspaceProject = {
   id: string;
   name: string;
@@ -43,36 +45,20 @@ export type ProgramAnalyticsDashboard = {
   usesSampleData: boolean;
 };
 
-const SAMPLE_ROWS: Omit<ProjectHealthRow, "id" | "isSample">[] = [
-  {
-    name: "Checkout Revamp",
-    status: "on-track",
-    owner: "J. Rivera",
-    completionPct: 72,
-    openRisks: 2,
-  },
-  {
-    name: "Mobile Auth v2",
-    status: "at-risk",
-    owner: "S. Patel",
-    completionPct: 48,
-    openRisks: 4,
-  },
-  {
-    name: "Data Pipeline Migration",
-    status: "on-track",
-    owner: "M. Chen",
-    completionPct: 61,
-    openRisks: 1,
-  },
-  {
-    name: "Enterprise SSO",
-    status: "blocked",
-    owner: "A. Brooks",
-    completionPct: 35,
-    openRisks: 5,
-  },
-];
+function sampleRows(): Omit<ProjectHealthRow, "id" | "isSample">[] {
+  return SAMPLE_PORTFOLIO.projects.map((p) => ({
+    name: p.name,
+    status:
+      p.status === "off-track"
+        ? "blocked"
+        : p.status === "at-risk"
+          ? "at-risk"
+          : "on-track",
+    owner: p.owner.name,
+    completionPct: p.completionPct,
+    openRisks: p.openRisks + p.openBlockers,
+  }));
+}
 
 function inferStatus(
   risks: number,
@@ -95,7 +81,7 @@ export function buildProgramAnalyticsDashboard(
   const hasRealProjects = projects.length > 0;
 
   if (!hasRealProjects) {
-    const rows: ProjectHealthRow[] = SAMPLE_ROWS.map((r, i) => ({
+    const rows: ProjectHealthRow[] = sampleRows().map((r, i) => ({
       ...r,
       id: `sample_${i}`,
       isSample: true,

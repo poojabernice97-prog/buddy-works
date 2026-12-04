@@ -11,7 +11,7 @@ describe("analytics dashboard builder", () => {
     });
     assert.equal(dash.usesSampleData, true);
     assert.ok(dash.projects.length >= 4);
-    assert.ok(dash.kpis.activeProjects >= 4);
+    assert.equal(dash.kpis.activeProjects, 4);
     assert.ok(dash.projects.some((p) => p.name.includes("Checkout")));
   });
 
