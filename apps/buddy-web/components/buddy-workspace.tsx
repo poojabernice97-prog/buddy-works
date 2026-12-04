@@ -387,8 +387,29 @@ export function BuddyWorkspace() {
     setExpandedBot(id);
   }
 
+  function openBotWithPrompt(id: FloatingBotId, prompt: string) {
+    setExpandedBot(id);
+    const userMessage: ChatMessage = { role: "user", content: prompt };
+    setBotChats((prev) => {
+      const next = startNewChatThread(prev[id]);
+      const tid = next.activeThreadId;
+      const threads = next.threads.map((t) =>
+        t.id === tid
+          ? {
+              ...t,
+              messages: [userMessage],
+              title: prompt.slice(0, 48),
+              updatedAt: Date.now(),
+            }
+          : t,
+      );
+      return { ...prev, [id]: { ...next, threads } };
+    });
+    void sendExpandedMessage([userMessage], id);
+  }
+
   return (
-    <div className="relative flex h-screen min-h-0 w-full flex-col overflow-hidden bg-white text-[#111827]">
+    <div className="relative flex h-dvh w-screen min-h-0 flex-col overflow-hidden bg-white text-[#111827]">
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E5E7EB] px-4 sm:px-6">
         <button
           type="button"
@@ -439,15 +460,19 @@ export function BuddyWorkspace() {
         <WorkspaceDropTarget active={dragTargetActive} botName={draggingBotName} />
 
         {buddyView === "analytics" ? (
-          <Panel className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-8 pt-8 sm:px-8">
-            <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
-              <div className="flex flex-col items-center text-center">
-                <CoworkerAvatar id="buddy" size={56} className="mb-4" />
-                <h1 className="text-[24px] font-semibold text-[#111827]">Buddy</h1>
-                <p className="mt-2 max-w-xl text-[14px] text-[#6B7280]">
-                  Your central AI coworker for any question and cross-project analytics
-                </p>
-                <div className="mt-6 flex flex-wrap gap-2">
+          <Panel className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-8 pt-6 sm:px-8 lg:px-10">
+            <div className="flex w-full min-h-0 flex-1 flex-col gap-6">
+              <div className="flex flex-col items-start text-left lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+                <div className="flex items-start gap-4">
+                  <CoworkerAvatar id="buddy" size={56} className="shrink-0" />
+                  <div>
+                    <h1 className="text-[24px] font-semibold text-[#111827]">Buddy</h1>
+                    <p className="mt-1 max-w-2xl text-[14px] text-[#6B7280]">
+                      Your central AI coworker for any question and cross-project analytics
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2 lg:mt-0">
                   <button
                     type="button"
                     className="rounded-full bg-[#18181B] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#27272A]"
@@ -483,6 +508,8 @@ export function BuddyWorkspace() {
                       }
                     : null
                 }
+                onAskAthena={(prompt) => openBotWithPrompt("athena", prompt)}
+                onSendToHercules={(prompt) => openBotWithPrompt("hercules", prompt)}
               />
             </div>
           </Panel>
@@ -490,9 +517,9 @@ export function BuddyWorkspace() {
           <>
             <Panel
               ref={feedRef}
-              className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8"
+              className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"
             >
-              <div className="mx-auto max-w-3xl">
+              <div className="mx-auto w-full max-w-4xl lg:max-w-5xl">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:hidden">
                   <button
                     type="button"
@@ -542,8 +569,8 @@ export function BuddyWorkspace() {
                 ) : null}
               </div>
             </Panel>
-            <Panel className="shrink-0 border-t border-[#E5E7EB] bg-white px-4 py-4 sm:px-8">
-              <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 shadow-sm">
+            <Panel className="shrink-0 border-t border-[#E5E7EB] bg-white px-4 py-4 sm:px-8 lg:px-12">
+              <div className="mx-auto flex w-full max-w-4xl items-end gap-2 rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 shadow-sm lg:max-w-5xl">
                 <button
                   type="button"
                   className="rounded-lg px-2 py-1 text-[12px] text-[#6B7280] hover:bg-[#F9FAFB]"
