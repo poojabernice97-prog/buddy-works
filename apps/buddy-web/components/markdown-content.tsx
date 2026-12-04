@@ -95,13 +95,31 @@ export function MarkdownContent({ content }: { content: string }) {
     flushList();
     if (line.trim() === "") {
       blocks.push(<div key={`br-${blockKey++}`} className="h-2" />);
-    } else {
-      blocks.push(
-        <p key={`p-${blockKey++}`} className="my-0.5">
-          {renderInline(line)}
-        </p>,
-      );
+      continue;
     }
+    const heading = /^(#{1,3})\s+(.+)$/.exec(line.trim());
+    if (heading) {
+      const level = heading[1].length;
+      const text = heading[2];
+      const className =
+        level === 1
+          ? "mt-3 mb-1.5 text-[17px] font-semibold text-[var(--text-primary)]"
+          : level === 2
+            ? "mt-2.5 mb-1 text-[15px] font-semibold text-[var(--text-primary)]"
+            : "mt-2 mb-1 text-[14px] font-semibold text-[var(--text-primary)]";
+      const Tag = (`h${level}` as "h1" | "h2" | "h3");
+      blocks.push(
+        <Tag key={`h-${blockKey++}`} className={className}>
+          {renderInline(text)}
+        </Tag>,
+      );
+      continue;
+    }
+    blocks.push(
+      <p key={`p-${blockKey++}`} className="my-0.5">
+        {renderInline(line)}
+      </p>,
+    );
   }
   flushList();
 

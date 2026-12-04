@@ -9,7 +9,7 @@ import {
 } from "@/lib/actions/drafts";
 import { markItemDone, markItemDrafted } from "@/lib/actions/action-state";
 import type { ChatMessage } from "@/lib/thread-storage";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 type Props = {
   open: boolean;
@@ -80,7 +80,7 @@ export function DraftDrawer({
         onClick={onClose}
       />
       <aside
-        className="flex h-full w-full max-w-lg flex-col border-l border-[#E5E7EB] bg-white shadow-xl"
+        className="flex h-full w-full max-w-lg flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-xl"
         role="dialog"
         aria-label="Message draft"
       >
@@ -106,54 +106,55 @@ export function DraftDrawer({
             <p className="mt-3 text-[13px] text-[#B91C1C]">{error}</p>
           ) : null}
         </div>
-        <footer className="flex flex-wrap gap-2 border-t border-[#E5E7EB] px-5 py-4">
+        <footer className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] px-5 py-4">
           {draft.kind === "email" ? (
             <>
-              <a
+              <ActionAnchor
+                variant="primary"
                 href={encodeMailto(draft)}
-                className="rounded-lg bg-[#18181B] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#27272A]"
+                icon={<MailIcon />}
               >
                 Open in email app
-              </a>
-              <button
-                type="button"
-                className="rounded-lg border border-[#E5E7EB] px-4 py-2 text-[13px]"
+              </ActionAnchor>
+              <ActionButton
+                variant="secondary"
+                icon={<CopyIcon />}
                 onClick={() =>
                   copyText(`To: ${draft.to}\nSubject: ${draft.subject}\n\n${draft.body}`)
                 }
               >
                 Copy
-              </button>
+              </ActionButton>
             </>
           ) : draft.kind === "slack" ? (
             <>
-              <button
-                type="button"
-                className="rounded-lg bg-[#18181B] px-4 py-2 text-[13px] font-medium text-white"
-                onClick={() => copyText(draft.body)}
-              >
-                Copy message
-              </button>
-              <a
+              <ActionAnchor
+                variant="primary"
                 href="slack://open"
-                className="rounded-lg border border-[#E5E7EB] px-4 py-2 text-[13px]"
-                onClick={(e) => {
+                icon={<SlackIcon />}
+                onClick={() => {
                   const fallback = "https://app.slack.com";
                   window.setTimeout(() => {
                     if (document.visibilityState === "visible") {
                       window.open(fallback, "_blank", "noopener,noreferrer");
                     }
                   }, 500);
-                  void e;
                 }}
               >
                 Open Slack
-              </a>
+              </ActionAnchor>
+              <ActionButton
+                variant="secondary"
+                icon={<CopyIcon />}
+                onClick={() => copyText(draft.body)}
+              >
+                Copy message
+              </ActionButton>
             </>
           ) : (
-            <button
-              type="button"
-              className="rounded-lg bg-[#18181B] px-4 py-2 text-[13px] font-medium text-white"
+            <ActionButton
+              variant="primary"
+              icon={<CopyIcon />}
               onClick={() =>
                 copyText(
                   `${draft.title}\nAttendees: ${draft.attendees}\n\n${draft.agenda}`,
@@ -161,29 +162,30 @@ export function DraftDrawer({
               }
             >
               Copy
-            </button>
+            </ActionButton>
           )}
           {onImproveWithBuddy && draft.kind !== "meeting" ? (
-            <button
-              type="button"
+            <ActionButton
+              variant="secondary"
               disabled={improving}
-              className="rounded-lg border border-[#E5E7EB] px-4 py-2 text-[13px] disabled:opacity-40"
+              icon={<SparkIcon />}
               onClick={() => void improve()}
             >
               {improving ? "Improving…" : "Improve with Buddy"}
-            </button>
+            </ActionButton>
           ) : null}
           {itemId ? (
-            <button
-              type="button"
-              className="ml-auto rounded-lg border border-[#E5E7EB] px-4 py-2 text-[13px]"
+            <ActionButton
+              variant="secondary"
+              className="ml-auto"
+              icon={<CheckIcon />}
               onClick={() => {
                 markItemDone(itemId);
                 onClose();
               }}
             >
               Mark done
-            </button>
+            </ActionButton>
           ) : null}
         </footer>
         {toast ? (
@@ -299,6 +301,103 @@ function MeetingFields({
         />
       </label>
     </div>
+  );
+}
+
+function ActionButton({
+  children,
+  variant = "secondary",
+  icon,
+  className = "",
+  disabled,
+  onClick,
+}: {
+  children: ReactNode;
+  variant?: "primary" | "secondary";
+  icon?: React.ReactNode;
+  className?: string;
+  disabled?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`btn-action ${variant === "primary" ? "btn-action--primary" : "btn-action--secondary"} ${className}`}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+function ActionAnchor({
+  children,
+  variant = "secondary",
+  icon,
+  href,
+  className = "",
+  onClick,
+}: {
+  children: ReactNode;
+  variant?: "primary" | "secondary";
+  icon?: React.ReactNode;
+  href: string;
+  className?: string;
+  onClick?: () => void;
+}) {
+  return (
+    <a
+      href={href}
+      className={`btn-action ${variant === "primary" ? "btn-action--primary" : "btn-action--secondary"} ${className}`}
+      onClick={onClick}
+    >
+      {icon}
+      {children}
+    </a>
+  );
+}
+
+function MailIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M4 6h16v12H4z" />
+      <path d="M4 7l8 6 8-6" />
+    </svg>
+  );
+}
+
+function SlackIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M6 15a2 2 0 01-2-2 2 2 0 012-2h2v2H6v2zm0-8a2 2 0 012-2h2v4H6V7zm8 10h-2v-2h2a2 2 0 012 2 2 2 0 01-2 2zm-2-8V7h2a2 2 0 012 2 2 2 0 01-2 2h-2z" />
+    </svg>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+    </svg>
+  );
+}
+
+function SparkIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+      <path d="M5 12l4 4L19 7" />
+    </svg>
   );
 }
 

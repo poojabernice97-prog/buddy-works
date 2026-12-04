@@ -260,10 +260,8 @@ function KpiButton({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-xl border px-3 py-3 text-left shadow-sm transition-colors ${
-        active
-          ? "border-[#18181B] bg-[#FAFAFA] ring-1 ring-[#18181B]"
-          : "border-[#E5E7EB] bg-white hover:bg-[#F9FAFB]"
+      className={`kpi-card px-3 py-3 text-left transition-colors ${
+        active ? "kpi-card--active bg-[var(--color-primary-soft)]" : "hover:bg-[var(--color-blue-soft)]"
       }`}
     >
       <p className="text-[11px] font-medium text-[#6B7280]">{label}</p>
@@ -344,7 +342,7 @@ function ActiveProjectsTable({
                     <span>{row.completionPct}%</span>
                     <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#E5E7EB]">
                       <div
-                        className="h-full rounded-full bg-[#18181B]"
+                        className="h-full rounded-full bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-blue)]"
                         style={{ width: `${row.completionPct}%` }}
                       />
                     </div>

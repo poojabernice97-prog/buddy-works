@@ -8,7 +8,13 @@ import {
   saveUserHasDraggedBot,
 } from "@/lib/drag-hint-storage";
 import {
-  clampPosition,
+  BOT_RAIL_MOBILE_HEIGHT_PX,
+  BOT_RAIL_WIDTH_PX,
+  isBotRailHorizontal,
+} from "@/lib/bot-rail";
+import {
+  clampPositionInRail,
+  contentAreaCenterZone,
   defaultDockPositions,
   loadBotPositions,
   positionsMovedFromDefault,
@@ -44,6 +50,7 @@ export function FloatingBots({
   );
   const [draggingId, setDraggingId] = useState<FloatingBotId | null>(null);
   const [showDragHint, setShowDragHint] = useState(false);
+  const [horizontal, setHorizontal] = useState(false);
   const dragRef = useRef<{
     id: FloatingBotId;
     startX: number;
@@ -65,6 +72,27 @@ export function FloatingBots({
     }
   }, []);
 
+  useEffect(() => {
+    const onResize = () => {
+      setHorizontal(isBotRailHorizontal());
+      setPositions((prev) => {
+        const next = { ...prev };
+        for (const id of FLOATING_BOT_IDS) {
+          next[id] = clampPositionInRail(
+            prev[id].x,
+            prev[id].y,
+            BUBBLE_W,
+            BUBBLE_H,
+          );
+        }
+        return next;
+      });
+    };
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
   const resetDock = useCallback(() => {
     setPositions(defaultDockPositions());
   }, []);
@@ -72,16 +100,6 @@ export function FloatingBots({
   const dismissHint = useCallback(() => {
     saveDragHintDismissed();
     setShowDragHint(false);
-  }, []);
-
-  const isCenterZone = useCallback((clientX: number, clientY: number) => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const left = w * 0.28;
-    const right = w * 0.72;
-    const top = h * 0.18;
-    const bottom = h * 0.82;
-    return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
   }, []);
 
   const onPointerDown = (id: FloatingBotId, e: React.PointerEvent) => {
@@ -111,14 +129,14 @@ export function FloatingBots({
       setShowDragHint(false);
     }
     if (d.moved) {
-      const next = clampPosition(
+      const next = clampPositionInRail(
         d.originX + dx,
         d.originY + dy,
         BUBBLE_W,
         BUBBLE_H,
       );
       setPositions((prev) => ({ ...prev, [d.id]: next }));
-      setDragTargetActive(isCenterZone(e.clientX, e.clientY));
+      setDragTargetActive(contentAreaCenterZone(e.clientX, e.clientY));
     }
   };
 
@@ -127,7 +145,7 @@ export function FloatingBots({
     if (!d) return;
     const id = d.id;
     const wasDrag = d.moved;
-    const inCenter = isCenterZone(e.clientX, e.clientY);
+    const inCenter = contentAreaCenterZone(e.clientX, e.clientY);
     dragRef.current = null;
     setDraggingId(null);
     setDragTargetActive(false);
@@ -141,17 +159,28 @@ export function FloatingBots({
 
   const showReset = positionsMovedFromDefault(positions);
 
+  const railClass = horizontal
+    ? "fixed bottom-0 left-0 right-0 z-[55] h-[var(--bot-rail-mobile-height)] border-t"
+    : "fixed inset-y-0 left-0 z-[55] w-[var(--bot-rail-width)] border-r";
+
   return (
-    <>
+    <div
+      className={`bot-rail-panel ${railClass}`}
+      aria-label="Specialist bots"
+    >
       {showDragHint ? (
-        <div className="fixed bottom-6 left-4 z-[55] flex max-w-[240px] items-start gap-2 rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 shadow-lg">
-          <DragGlyph className="mt-0.5 shrink-0 text-[#6B7280]" />
-          <p className="text-[12px] leading-snug text-[#6B7280]">
-            Drag any bot anywhere, or drop in center to chat
+        <div
+          className={`absolute z-[2] flex max-w-[220px] items-start gap-2 rounded-xl border border-[var(--border-accent)] bg-white/95 px-3 py-2 shadow-lg ${
+            horizontal ? "bottom-[calc(100%+8px)] left-3" : "bottom-6 left-2 right-2"
+          }`}
+        >
+          <DragGlyph className="mt-0.5 shrink-0 text-[var(--text-secondary)]" />
+          <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
+            Drag a bot in this rail, or drop in the center to chat
           </p>
           <button
             type="button"
-            className="shrink-0 rounded p-0.5 text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            className="shrink-0 rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--color-primary-soft)]"
             aria-label="Dismiss hint"
             onClick={dismissHint}
           >
@@ -163,57 +192,53 @@ export function FloatingBots({
         <button
           type="button"
           title="Reset positions"
-          className="fixed bottom-4 left-4 z-[55] flex h-9 items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 text-[12px] font-medium text-[#6B7280] shadow-md hover:bg-[#F9FAFB]"
+          className={`absolute z-[2] flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-white/90 px-2.5 text-[11px] font-medium text-[var(--text-secondary)] shadow-sm hover:bg-white ${
+            horizontal ? "right-3 top-2" : "bottom-4 left-1/2 -translate-x-1/2"
+          }`}
           onClick={resetDock}
           aria-label="Reset bot positions"
         >
           <ResetIcon />
-          Reset positions
+          Reset
         </button>
       ) : null}
-      {FLOATING_BOT_IDS.map((c) => {
-        const pos = positions[c];
-        const dragging = draggingId === c;
-        const bot = coworkerById(c as CoworkerId);
-        return (
-          <FloatingBubble
-            key={c}
-            className={`fixed z-[55] flex cursor-grab flex-col items-center gap-1 active:cursor-grabbing ${
-              dragging ? "z-[56]" : ""
-            }`}
-            style={{ left: pos.x, top: pos.y, touchAction: "none" }}
-            onPointerDown={(e: React.PointerEvent) => onPointerDown(c, e)}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
-          >
-            <span
-              className={`relative flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[#E5E7EB] bg-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg ${
-                dragging ? "scale-105 ring-2 ring-[#E5E7EB]" : ""
+      <div className="relative h-full w-full">
+        {FLOATING_BOT_IDS.map((c) => {
+          const pos = positions[c];
+          const dragging = draggingId === c;
+          const bot = coworkerById(c as CoworkerId);
+          return (
+            <div
+              key={c}
+              className={`absolute flex cursor-grab flex-col items-center gap-1 active:cursor-grabbing ${
+                dragging ? "z-[3]" : "z-[1]"
               }`}
+              style={{
+                left: pos.x,
+                top: pos.y,
+                width: BUBBLE_W,
+                touchAction: "none",
+              }}
+              onPointerDown={(e) => onPointerDown(c, e)}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerUp}
             >
-              <GripDots className="absolute -left-1 top-1/2 -translate-y-1/2 text-[#D1D5DB]" />
-              <CoworkerAvatar id={c} size={44} />
-            </span>
-            <span className="max-w-[72px] truncate rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-[#111827] shadow-sm backdrop-blur-sm">
-              {bot.name}
-            </span>
-          </FloatingBubble>
-        );
-      })}
-    </>
-  );
-}
-
-function FloatingBubble({
-  children,
-  className,
-  style,
-  ...rest
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div className={className} style={style} {...rest}>
-      {children}
+              <span
+                className={`relative flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--border-accent)] bg-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg ${
+                  dragging ? "scale-105 ring-2 ring-[var(--color-primary)]/40" : ""
+                }`}
+              >
+                <GripDots className="absolute -left-1 top-1/2 -translate-y-1/2 text-[#D1D5DB]" />
+                <CoworkerAvatar id={c} size={44} />
+              </span>
+              <span className="max-w-[72px] truncate rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-medium text-[var(--text-primary)] shadow-sm">
+                {bot.name}
+              </span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -227,15 +252,20 @@ export function WorkspaceDropTarget({
 }) {
   if (!active || !botName) return null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-[25] flex items-center justify-center p-8 pl-28">
-      <div className="flex h-[min(52vh,420px)] w-[min(72vw,640px)] items-center justify-center rounded-2xl border-2 border-dashed border-[#D1D5DB] bg-[#FAFAFA]/80">
-        <p className="text-[15px] text-[#6B7280]">
-          Drop to open <span className="font-semibold text-[#111827]">{botName}</span>
+    <div
+      className="pointer-events-none fixed inset-0 z-[25] flex items-center justify-center p-8 pb-[var(--bot-rail-mobile-height)] md:pb-8 md:pl-[var(--bot-rail-width)]"
+    >
+      <div className="flex h-[min(52vh,420px)] w-[min(72vw,640px)] items-center justify-center rounded-2xl border-2 border-dashed border-[var(--color-primary)]/35 bg-white/80 backdrop-blur-sm">
+        <p className="text-[15px] text-[var(--text-secondary)]">
+          Drop to open{" "}
+          <span className="font-semibold text-[var(--text-primary)]">{botName}</span>
         </p>
       </div>
     </div>
   );
 }
+
+export { BOT_RAIL_WIDTH_PX, BOT_RAIL_MOBILE_HEIGHT_PX };
 
 function GripDots({ className }: { className?: string }) {
   return (
@@ -267,7 +297,7 @@ function DragGlyph({ className }: { className?: string }) {
 
 function ResetIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M3 12a9 9 0 0115.5-6.7L21 8M21 3v5h-5M21 12a9 9 0 01-15.5 6.7L3 16M3 21v-5H8" />
     </svg>
   );
