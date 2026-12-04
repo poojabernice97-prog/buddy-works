@@ -2,11 +2,23 @@
 
 :root {
   color-scheme: light only;
-  --bg-sidebar: #f7f7f8;
+  --color-primary: #7c3aed;
+  --color-blue: #3b82f6;
+  --color-primary-soft: #f7f5ff;
+  --color-blue-soft: #f3f7ff;
+  --gradient-primary: linear-gradient(135deg, var(--color-primary) 0%, var(--color-blue) 100%);
+  --bg-page: #f7f5ff;
+  --bg-card: #ffffff;
+  --bg-sidebar: #f3f7ff;
   --border-subtle: #e5e7eb;
+  --border-accent: rgba(124, 58, 237, 0.18);
   --text-primary: #111827;
   --text-secondary: #6b7280;
   --text-muted: #9ca3af;
+  --shadow-card: 0 1px 3px rgba(17, 24, 39, 0.06), 0 4px 14px rgba(124, 58, 237, 0.05);
+  --radius-card: 16px;
+  --bot-rail-width: 120px;
+  --bot-rail-mobile-height: 104px;
   font-family:
     system-ui,
     -apple-system,
@@ -21,13 +33,13 @@
 
 html {
   color-scheme: light only;
-  background: #ffffff;
+  background: var(--bg-page);
 }
 
 body {
   margin: 0;
-  background: #ffffff;
-  color: #111827;
+  background: var(--bg-page);
+  color: var(--text-primary);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
 }
@@ -41,9 +53,146 @@ input,
 select,
 textarea {
   font: inherit;
-  color: #111827;
+  color: var(--text-primary);
 }
 
 a {
-  color: #2563eb;
+  color: var(--color-blue);
+}
+
+.bot-rail-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(247, 245, 255, 0.96) 0%,
+    rgba(243, 247, 255, 0.94) 100%
+  );
+  backdrop-filter: blur(10px);
+  border-color: var(--border-accent);
+}
+
+@media (max-width: 767px) {
+  .bot-rail-panel {
+    background: linear-gradient(
+      90deg,
+      rgba(247, 245, 255, 0.98) 0%,
+      rgba(243, 247, 255, 0.96) 100%
+    );
+  }
+}
+
+.btn-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.625rem;
+  padding: 0.5rem 0.875rem;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+.btn-action:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.btn-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.btn-action--primary {
+  background: var(--gradient-primary);
+  color: #ffffff !important;
+  border-color: transparent;
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.28);
+}
+
+.btn-action--primary:hover:not(:disabled) {
+  filter: brightness(1.05);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.btn-action--secondary {
+  background: #ffffff;
+  color: var(--text-primary) !important;
+  border-color: var(--border-subtle);
+}
+
+.btn-action--secondary:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+  border-color: var(--border-accent);
+}
+
+.btn-icon-round {
+  display: inline-flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--gradient-primary);
+  color: #ffffff;
+  border: none;
+  flex-shrink: 0;
+}
+
+.btn-icon-round:disabled {
+  opacity: 0.35;
+}
+
+.user-bubble {
+  background: var(--gradient-primary);
+  color: #ffffff;
+}
+
+.assistant-bubble {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.prompt-chip {
+  border-radius: 9999px;
+  border: 1px solid var(--border-accent);
+  background: #ffffff;
+  padding: 0.5rem 0.875rem;
+  font-size: 13px;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.prompt-chip:hover:not(:disabled) {
+  background: var(--color-blue-soft);
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.kpi-card {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.kpi-card--active {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary), var(--shadow-card);
 }

@@ -6,6 +6,7 @@ import {
   FloatingBots,
   WorkspaceDropTarget,
 } from "@/components/floating-bots";
+import { CONTENT_RAIL_OFFSET_CLASS } from "@/lib/bot-rail";
 import { MarkdownContent } from "@/components/markdown-content";
 import { ProgramAnalyticsDashboard } from "@/components/program-analytics-dashboard";
 import { isFloatingBotId, type FloatingBotId } from "@/lib/floating-bot-ids";
@@ -297,38 +298,6 @@ export function BuddyWorkspace() {
     focusComposer();
   }
 
-  async function runCheckIn() {
-    setLoading(true);
-    setStatus(null);
-    try {
-      const res = await fetch("/api/checkin", { method: "POST" });
-      const data = (await res.json()) as {
-        message?: ChatMessage;
-        error?: string;
-      };
-      if (!res.ok) throw new Error(data.error ?? res.statusText);
-      if (data.message) {
-        setBotChats((prev) => {
-          const { state, thread } = ensureActiveThread(prev.hermes);
-          const updated = state.threads.map((t) =>
-            t.id === thread.id
-              ? {
-                  ...t,
-                  messages: [...t.messages, data.message!],
-                  updatedAt: Date.now(),
-                }
-              : t,
-          );
-          return { ...prev, hermes: { ...state, threads: updated } };
-        });
-      }
-    } catch (e) {
-      setStatus(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
   async function submitUpload() {
     if (!uploadFile) return;
     setLoading(true);
@@ -409,8 +378,8 @@ export function BuddyWorkspace() {
   }
 
   return (
-    <div className="relative flex h-dvh w-screen min-h-0 flex-col overflow-hidden bg-white text-[#111827]">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E5E7EB] px-4 sm:px-6">
+    <div className={`relative flex h-dvh w-screen min-h-0 flex-col overflow-hidden bg-[var(--bg-page)] text-[var(--text-primary)] ${CONTENT_RAIL_OFFSET_CLASS}`}>
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-white/80 px-4 backdrop-blur-sm sm:px-6">
         <button
           type="button"
           onClick={goHome}
@@ -433,7 +402,7 @@ export function BuddyWorkspace() {
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            className="rounded-full bg-[#18181B] px-3.5 py-2 text-[13px] font-medium text-white hover:bg-[#27272A]"
+            className="btn-action btn-action--primary !rounded-full"
             onClick={startBuddyNewChat}
           >
             + New chat
@@ -475,7 +444,7 @@ export function BuddyWorkspace() {
                 <div className="mt-4 flex flex-wrap gap-2 lg:mt-0">
                   <button
                     type="button"
-                    className="rounded-full bg-[#18181B] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#27272A]"
+                    className="btn-action btn-action--primary !rounded-full"
                     onClick={startBuddyNewChat}
                   >
                     + New chat
@@ -551,8 +520,8 @@ export function BuddyWorkspace() {
                     <div
                       className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed ${
                         m.role === "user"
-                          ? "rounded-br-md bg-[#18181B] text-white"
-                          : "rounded-bl-md border border-[#E5E7EB] bg-[#FAFAFA] text-[#111827]"
+                          ? "user-bubble rounded-br-md"
+                          : "assistant-bubble rounded-bl-md"
                       }`}
                     >
                       <MarkdownContent content={m.content} />
@@ -595,7 +564,7 @@ export function BuddyWorkspace() {
                 <button
                   type="button"
                   disabled={loading || !input.trim()}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#18181B] text-white disabled:opacity-35"
+                  className="btn-icon-round disabled:opacity-35"
                   onClick={() => void sendBuddyMessage()}
                   aria-label="Send"
                 >
@@ -630,7 +599,6 @@ export function BuddyWorkspace() {
             if (isFloatingBotId(id)) setExpandedBot(id);
           }}
           onSend={sendExpandedMessage}
-          onRunCheckIn={runCheckIn}
           onOpenUpload={() => setUploadOpen(true)}
         />
       ) : null}
