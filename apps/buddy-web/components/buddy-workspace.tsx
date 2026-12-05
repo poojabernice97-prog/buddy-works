@@ -437,7 +437,7 @@ export function BuddyWorkspace() {
                   <div>
                     <h1 className="text-[24px] font-semibold text-[#111827]">Buddy</h1>
                     <p className="mt-1 max-w-2xl text-[14px] text-[#6B7280]">
-                      Your central AI coworker for any question and cross-project analytics
+                      Your central AI agent for any question and cross-project analytics
                     </p>
                   </div>
                 </div>

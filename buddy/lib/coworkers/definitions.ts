@@ -17,7 +17,7 @@ export const COWORKERS: readonly CoworkerDefinition[] = [
     id: "buddy",
     name: "Buddy",
     title: "Program Management Partner",
-    role: "Challenge before creating; route specialists when needed.",
+    role: "Challenge before creating; orchestrate sub-agents when needed.",
     accent: "sky",
     starters: [
       {

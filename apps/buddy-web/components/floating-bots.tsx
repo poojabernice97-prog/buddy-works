@@ -166,7 +166,7 @@ export function FloatingBots({
   return (
     <div
       className={`bot-rail-panel ${railClass}`}
-      aria-label="Specialist bots"
+      aria-label="Sub-agents"
     >
       {showDragHint ? (
         <div
@@ -176,7 +176,7 @@ export function FloatingBots({
         >
           <DragGlyph className="mt-0.5 shrink-0 text-[var(--text-secondary)]" />
           <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
-            Drag a bot in this rail, or drop in the center to chat
+            Drag a sub-agent in this rail, or drop in the center to chat
           </p>
           <button
             type="button"
@@ -196,7 +196,7 @@ export function FloatingBots({
             horizontal ? "right-3 top-2" : "bottom-4 left-1/2 -translate-x-1/2"
           }`}
           onClick={resetDock}
-          aria-label="Reset bot positions"
+          aria-label="Reset sub-agent positions"
         >
           <ResetIcon />
           Reset
@@ -257,7 +257,7 @@ export function WorkspaceDropTarget({
     >
       <div className="flex h-[min(52vh,420px)] w-[min(72vw,640px)] items-center justify-center rounded-2xl border-2 border-dashed border-[var(--color-primary)]/35 bg-white/80 backdrop-blur-sm">
         <p className="text-[15px] text-[var(--text-secondary)]">
-          Drop to open{" "}
+          Drop to open sub-agent{" "}
           <span className="font-semibold text-[var(--text-primary)]">{botName}</span>
         </p>
       </div>

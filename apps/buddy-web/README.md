@@ -1,8 +1,8 @@
 # Buddy Web (`@buddy/web`)
 
-Next.js App Router front end for **Buddy**—portfolio analytics, draft actions, and specialist coworker chat.
+Next.js App Router front end for **Buddy**—portfolio analytics, draft actions, and chat with the main agent plus Hermes, Athena, and Hercules sub-agents.
 
-**Full product docs** (coworkers, UX, Supabase, deployment, env vars): **[repository README](../../README.md)**.
+**Full product docs** (agents, UX, Supabase, deployment, env vars): **[repository README](../../README.md)**.
 
 ## Quick start
 

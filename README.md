@@ -4,29 +4,29 @@
 
 [Live demo](https://buddy-works-pooja-s-projects2.vercel.app) · MIT License · [NOTICE](NOTICE)
 
-Buddy is a focused web app that gives technical program managers one place to see portfolio health, drill into risks, draft stakeholder nudges, and chat with specialist coworkers—without auto-sending email or Slack. It remembers your projects, RAID items, and decisions in Supabase, pushes back on vague plans, and helps you act with copy-ready drafts.
+Buddy is a focused web app that gives technical program managers one place to see portfolio health, drill into risks, draft stakeholder nudges, and chat with specialist **sub-agents**—without auto-sending email or Slack. It remembers your projects, RAID items, and decisions in Supabase, pushes back on vague plans, and helps you act with copy-ready drafts.
 
 ---
 
-## Coworkers
+## Buddy and sub-agents
 
-You sign in once; the UI routes you to the right persona.
+**Buddy** is the main agent on the home dashboard; **Hermes**, **Athena**, and **Hercules** are sub-agents you open from the bot rail or drill-downs.
 
-| Coworker | What they do in the app |
+| Agent | What they do in the app |
 | --- | --- |
-| **Buddy** | Central home: portfolio **analytics dashboard** with clickable KPI drill-downs (active, on-track, at-risk, open risks & blockers). **+ New chat** for cross-project questions. When the workspace is empty, the dashboard shows a **Sample data** badge and demo portfolio metrics. |
-| **Hermes** | **Check-ins** and follow-ups—morning portfolio questions, stakeholder nudges. Vercel Cron can run a weekday [morning check-in](#vercel-cron) via Hermes logic (stored as private thoughts server-side). |
-| **Athena** | **Strategy and trade-offs**—options, tripwires, steering prep (reachable from drill-downs and the bot rail). |
-| **Hercules** | **RAID logs and transcripts**—classify blockers, triage items, extract actions from uploaded `.txt` / `.md` / `.csv` / `.json` files. |
+| **Buddy** (main) | Central home: portfolio **analytics dashboard** with clickable KPI drill-downs (active, on-track, at-risk, open risks & blockers). **+ New chat** for cross-project questions. When the workspace is empty, the dashboard shows a **Sample data** badge and demo portfolio metrics. |
+| **Hermes** (sub-agent) | **Check-ins** and follow-ups—morning portfolio questions, stakeholder nudges. Vercel Cron can run a weekday [morning check-in](#vercel-cron) via Hermes logic (stored as private thoughts server-side). |
+| **Athena** (sub-agent) | **Strategy and trade-offs**—options, tripwires, steering prep (reachable from drill-downs and the bot rail). |
+| **Hercules** (sub-agent) | **RAID logs and transcripts**—classify blockers, triage items, extract actions from uploaded `.txt` / `.md` / `.csv` / `.json` files. |
 
-Personas and prompts live in [`buddy/lib/coworkers/`](buddy/lib/coworkers/).
+Persona copy lives in [`buddy/lib/coworkers/`](buddy/lib/coworkers/) (internal module name).
 
 ---
 
 ## Key UX
 
-- **Draggable bot rail** — Hermes, Athena, and Hercules sit in a fixed left rail (bottom bar on small screens). Drag within the rail or drop a bot in the center of the dashboard to open a **full-screen workspace**.
-- **Bot workspace** — Top bar: avatar, role, **Upload file / transcript**, **Pushback** (Gentle / Standard / Tough), **Memory** drawer (chats + portfolio memory), bot switcher, **Collapse**. Centered chat, markdown replies, sticky composer.
+- **Draggable sub-agent rail** — Hermes, Athena, and Hercules sit in a fixed left rail (bottom bar on small screens). Drag within the rail or drop a sub-agent in the center of the dashboard to open a **full-screen workspace**.
+- **Sub-agent workspace** — Top bar: avatar, role, **Upload file / transcript**, **Pushback** (Gentle / Standard / Tough), **Memory** drawer (chats + portfolio memory), sub-agent switcher, **Collapse**. Centered chat, markdown replies, sticky composer.
 - **Drafts never auto-send** — KPI and RAID actions open a **draft drawer** with polished actions: **Open in email app** (`mailto:`), **Open Slack** (`slack://` with web fallback), or **Copy**. Optional **Improve with Buddy** rewrites locally; **Mark done** is client-side tracking only.
 - **Sample data** — If you have no projects in Supabase yet, analytics use [`lib/analytics/sample-data.ts`](apps/buddy-web/lib/analytics/sample-data.ts) with a visible **Sample data** pill.
 
@@ -58,8 +58,8 @@ apps/buddy-web/          # Primary Next.js app (deploy this to Vercel)
   tests/                 # node:test suites (tsx)
   vercel.json            # Cron schedule
 
-buddy/                   # @buddy/core — coworkers, pushback, memory, routines
-  lib/coworkers/         # Hermes, Athena, Hercules, Buddy definitions
+buddy/                   # @buddy/core — agent personas, pushback, memory, routines
+  lib/coworkers/         # Main + sub-agent definitions (internal path)
   server/                # Supabase memory client (service role, buddy schema)
 
 supabase/
@@ -70,7 +70,7 @@ supabase/
 docs/buddy/              # Pointer to this README
 ```
 
-This repository also contains the **OpenBot** monorepo (`app/`, `server/`, etc.) used for a self-hosted coworker stack. The **hosted Buddy demo** is **`apps/buddy-web`** only. OpenBot docs: [docs/openbot/README.md](docs/openbot/README.md).
+This repository also contains the **OpenBot** monorepo (`app/`, `server/`, etc.) used for a self-hosted agent stack. The **hosted Buddy demo** is **`apps/buddy-web`** only. OpenBot docs: [docs/openbot/README.md](docs/openbot/README.md).
 
 ---
 
@@ -78,7 +78,7 @@ This repository also contains the **OpenBot** monorepo (`app/`, `server/`, etc.)
 
 | Route | Method | Purpose |
 | --- | --- | --- |
-| `/api/chat` | POST | Chat completion for Buddy / specialists (authenticated) |
+| `/api/chat` | POST | Chat completion for Buddy or a sub-agent (authenticated) |
 | `/api/portfolio` | GET | Projects, RAID, decisions for the signed-in user |
 | `/api/profile` | GET/PATCH | Pushback level and profile fields |
 | `/api/upload` | POST | Transcript file ingest |
@@ -175,7 +175,7 @@ Schedule in `vercel.json`: `0 17 * * 1-5` (UTC, weekdays). The route validates `
 
 ## Built on OpenBot
 
-Buddy shares DNA with **[OpenBot](https://github.com/CopilotKit/openbot)** (MIT) for approvals, audit, and multi-coworker patterns. The **Vercel-hosted product** is the standalone Next app in `apps/buddy-web`. Upstream notes: [UPSTREAM.md](UPSTREAM.md) · [NOTICE](NOTICE).
+Buddy shares DNA with **[OpenBot](https://github.com/CopilotKit/openbot)** (MIT) for approvals, audit, and multi-agent patterns. The **Vercel-hosted product** is the standalone Next app in `apps/buddy-web`. Upstream notes: [UPSTREAM.md](UPSTREAM.md) · [NOTICE](NOTICE).
 
 **CopilotKit Intelligence** is not included in this repo and is not required for Buddy.
 

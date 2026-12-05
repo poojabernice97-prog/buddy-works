@@ -228,7 +228,8 @@ export function ExpandedBotWorkspace({
               <button
                 key={c}
                 type="button"
-                title={coworkerById(c).name}
+                title={`Switch to ${coworkerById(c).name}`}
+                aria-label={`Switch to ${coworkerById(c).name} sub-agent`}
                 className="hidden rounded-full border border-transparent p-0.5 hover:border-[var(--border-accent)] sm:inline-flex"
                 onClick={() => onSwitchBot(c)}
               >
