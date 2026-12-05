@@ -291,7 +291,7 @@ function SortTh({
     <th className="px-3 py-2.5">
       <button
         type="button"
-        className="font-semibold uppercase tracking-wide hover:text-[#111827]"
+        className="w-full text-left font-semibold uppercase tracking-wide hover:text-[#111827]"
         onClick={() => onSort(col)}
       >
         {label}
@@ -616,7 +616,7 @@ function SummaryTable({ projects }: { projects: SampleProject[] }) {
             <th className="hidden px-3 py-2.5 sm:table-cell">Status</th>
             <th className="hidden px-3 py-2.5 md:table-cell">Owner</th>
             <th className="px-3 py-2.5">Complete</th>
-            <th className="px-3 py-2.5 text-right">Open risks</th>
+            <th className="px-3 py-2.5">Open risks</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[#F3F4F6]">
@@ -628,7 +628,7 @@ function SummaryTable({ projects }: { projects: SampleProject[] }) {
               </td>
               <td className="hidden px-3 py-3 text-[#6B7280] md:table-cell">{row.owner.name}</td>
               <td className="px-3 py-3">{row.completionPct}%</td>
-              <td className="px-3 py-3 text-right">{row.openRisks}</td>
+              <td className="px-3 py-3">{row.openRisks}</td>
             </tr>
           ))}
         </tbody>
