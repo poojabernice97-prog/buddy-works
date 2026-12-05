@@ -1,136 +1,185 @@
 # Buddy
 
-**Buddy** is an open-source AI program-management coworker for the PM who runs several projects alone and needs a senior peer—not another chatbot with a folder.
+**Your AI program-management coworker for TPMs who chase status updates across too many projects.**
 
-Buddy **remembers** your portfolio, **challenges** vague plans before anything becomes a ticket, and (in later phases) **acts** across calendar, Slack, email, and tickets—with every outward change going through approval and audit. You talk to one partner on the surface; Buddy routes work to specialist coworkers behind the scenes.
+[Live demo](https://buddy-works-pooja-s-projects2.vercel.app) · MIT License · [NOTICE](NOTICE)
 
-License: MIT (this repo). See [NOTICE](NOTICE) for OpenBot attribution and the **CopilotKit Intelligence** disclosure below.
+Buddy is a focused web app that gives technical program managers one place to see portfolio health, drill into risks, draft stakeholder nudges, and chat with specialist coworkers—without auto-sending email or Slack. It remembers your projects, RAID items, and decisions in Supabase, pushes back on vague plans, and helps you act with copy-ready drafts.
 
-## What Buddy does for a program manager
+---
 
-| Differentiator | Today (Phase 0) | Planned |
-| --- | --- | --- |
-| **Acts** on your behalf (schedule, nudge, gather context) | Stubs + OpenBot approval model only | Hermes + integrations (Phase 2+) |
-| **Remembers** across projects (RAID, decisions, collisions) | **Phase 1b:** `buddy-memory` tools in chat; uploads bucket; service-role grants | Live sync + collision radar (Phase 2+) |
-| **Pushes back** before create (dates, owners, trade-offs) | **Phase 1b:** deterministic pre-flight + pushback skill; trade-off briefs | Ticket create with approval (Phase 3+) |
+## Coworkers
 
-### Coworkers (one surface, three specialists)
+You sign in once; the UI routes you to the right persona.
 
-You only configure **Buddy**. OpenBot’s handoff desk routes internally to built-in coworkers:
+| Coworker | What they do in the app |
+| --- | --- |
+| **Buddy** | Central home: portfolio **analytics dashboard** with clickable KPI drill-downs (active, on-track, at-risk, open risks & blockers). **+ New chat** for cross-project questions. When the workspace is empty, the dashboard shows a **Sample data** badge and demo portfolio metrics. |
+| **Hermes** | **Check-ins** and follow-ups—morning portfolio questions, stakeholder nudges. Vercel Cron can run a weekday [morning check-in](#vercel-cron) via Hermes logic (stored as private thoughts server-side). |
+| **Athena** | **Strategy and trade-offs**—options, tripwires, steering prep (reachable from drill-downs and the bot rail). |
+| **Hercules** | **RAID logs and transcripts**—classify blockers, triage items, extract actions from uploaded `.txt` / `.md` / `.csv` / `.json` files. |
 
-| Coworker | Role | Typical work | Phase 0 |
-| --- | --- | --- | --- |
-| **Buddy** | Router & thought partner | Challenge before create; trade-off briefs; delegate | **Live** (tenant prompts) |
-| **Hermes** | Proactive operator | Morning check-in, nudges, ticket hygiene, stakeholder drafts | **Stub** (no live connectors) |
-| **Athena** | Contingency strategist | What-if, Plan A/B/C + tripwires, capacity heat map | **Stub** (reasoning only) |
-| **Hercules** | Unblocker | Classify blockers, paths with costs, escalations | **Stub** (advise/draft only) |
+Personas and prompts live in [`buddy/lib/coworkers/`](buddy/lib/coworkers/).
 
-Tenant definitions: [`buddy/tenant/agents.yaml`](buddy/tenant/agents.yaml).
+---
 
-### Phased roadmap (from product proposal)
+## Key UX
 
-| Phase | Focus | Status |
-| --- | --- | --- |
-| **0 — Foundation** | OpenBot base, Buddy tenant, Supabase schema, docs, CI | **This repo today** |
-| **1a — Thought partner** | Pushback engine skill, trade-off briefs, memory tables + server client | **This repo (Phase 1a)** |
-| **1b — Thinking partner** | Morning check-in, chat wired to Supabase memory | **This repo (Phase 1b)** |
-| **2 — Read-only reach** | Calendar & Slack read, collision radar on portfolio data | Planned |
-| **3 — Act with approvals** | Draft → approve → act; audit & undo | Planned |
-| **4 — Full program chief of staff** | Meeting autopilot, tripwire plans, cross-project collision radar | Planned |
+- **Draggable bot rail** — Hermes, Athena, and Hercules sit in a fixed left rail (bottom bar on small screens). Drag within the rail or drop a bot in the center of the dashboard to open a **full-screen workspace**.
+- **Bot workspace** — Top bar: avatar, role, **Upload file / transcript**, **Pushback** (Gentle / Standard / Tough), **Memory** drawer (chats + portfolio memory), bot switcher, **Collapse**. Centered chat, markdown replies, sticky composer.
+- **Drafts never auto-send** — KPI and RAID actions open a **draft drawer** with polished actions: **Open in email app** (`mailto:`), **Open Slack** (`slack://` with web fallback), or **Copy**. Optional **Improve with Buddy** rewrites locally; **Mark done** is client-side tracking only.
+- **Sample data** — If you have no projects in Supabase yet, analytics use [`lib/analytics/sample-data.ts`](apps/buddy-web/lib/analytics/sample-data.ts) with a visible **Sample data** pill.
 
-PMBOK 8–inspired checks (schedule, scope, risk, stakeholders, etc.) are encoded as **original rules** in Buddy prompts and later logic—not PMI copyrighted text. Verify PMI licensing before commercial use.
+---
 
-## Architecture at a glance
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| UI | [Next.js](https://nextjs.org/) 15 **App Router**, React 19, TypeScript |
+| Styling | **Tailwind CSS v4** (`app/globals.css`, violet/blue PM theme) |
+| Auth | **Supabase Auth** — Google OAuth (`Continue with Google` on `/login`) |
+| Data | Supabase **`buddy` schema** — `projects`, `raid_items`, `decisions`, `profiles`, `private_thoughts`, uploads; **RLS** owner-scoped (see [`supabase/migrations/`](supabase/migrations/)) |
+| LLM | **OpenAI** `gpt-4o-mini` (configurable via `OPENAI_MODEL`) |
+| Hosting | **Vercel** (app root: `apps/buddy-web`) |
+| Cron | **Vercel Cron** → `GET /api/cron/morning-checkin` (weekdays; [`vercel.json`](apps/buddy-web/vercel.json)), protected by `CRON_SECRET` |
+
+Shared server helpers: [`buddy/server/`](buddy/server/) (memory client, uploads). The chat layer is in [`apps/buddy-web/lib/buddy/`](apps/buddy-web/lib/buddy/).
+
+---
+
+## Repository layout
 
 ```text
-┌──────────────────────────────────────────────────────────────┐
-│  OpenBot workspace (v1.0.2) — auth, approvals, audit,       │
-│  routines, tool connectors, handoff desk                      │
-└────────────────────────────┬─────────────────────────────────┘
-                             │ TENANT_PACKAGE_DIR=buddy/tenant
-┌────────────────────────────▼─────────────────────────────────┐
-│  Buddy tenant package                                         │
-│  buddy · hermes · athena · hercules (built-in coworkers)      │
-└────────────────────────────┬─────────────────────────────────┘
-                             │ Phase 1+ (service role, server-side)
-┌────────────────────────────▼─────────────────────────────────┐
-│  Supabase — schema `buddy`                                    │
-│  projects · raid · decisions · profiles · private_thoughts    │
-│  · memory_sources · event webhook (stub)                      │
-└──────────────────────────────────────────────────────────────┘
+apps/buddy-web/          # Primary Next.js app (deploy this to Vercel)
+  app/                   # App Router pages, API routes, auth callback
+  components/            # Dashboard, draft drawer, floating bots, workspaces
+  lib/                   # Analytics, drafts, Supabase clients, thread storage
+  tests/                 # node:test suites (tsx)
+  vercel.json            # Cron schedule
+
+buddy/                   # @buddy/core — coworkers, pushback, memory, routines
+  lib/coworkers/         # Hermes, Athena, Hercules, Buddy definitions
+  server/                # Supabase memory client (service role, buddy schema)
+
+supabase/
+  migrations/            # buddy schema, phase 1a memory, phase 1b uploads
+  config.toml            # Local CLI; expose buddy schema in API settings
+  functions/             # buddy-event-webhook (stub)
+
+docs/buddy/              # Pointer to this README
 ```
 
-Buddy does **not** fork OpenBot’s server, auth, approvals, audit, or routines. Extensions live in `buddy/` and `supabase/`. Deeper OpenBot architecture: [docs/architecture.md](docs/architecture.md).
+This repository also contains the **OpenBot** monorepo (`app/`, `server/`, etc.) used for a self-hosted coworker stack. The **hosted Buddy demo** is **`apps/buddy-web`** only. OpenBot docs: [docs/openbot/README.md](docs/openbot/README.md).
 
-## Quick start
+---
 
-**Prerequisites:** [Bun](https://bun.sh) 1.4.x (`packageManager` in `package.json`), Docker (OpenBot Postgres), optional [Supabase CLI](https://supabase.com/docs/guides/cli).
+## API routes (`apps/buddy-web`)
+
+| Route | Method | Purpose |
+| --- | --- | --- |
+| `/api/chat` | POST | Chat completion for Buddy / specialists (authenticated) |
+| `/api/portfolio` | GET | Projects, RAID, decisions for the signed-in user |
+| `/api/profile` | GET/PATCH | Pushback level and profile fields |
+| `/api/upload` | POST | Transcript file ingest |
+| `/api/checkin` | POST | Manual morning check-in (Hermes message) |
+| `/api/cron/morning-checkin` | GET | Cron-only batch check-in (`Authorization: Bearer CRON_SECRET` or Vercel cron + secret) |
+| `/api/health` | GET | Liveness |
+| `/auth/callback` | GET | Supabase OAuth redirect handler |
+
+---
+
+## Environment variables
+
+Set these in `apps/buddy-web/.env` locally and in the Vercel project. **Names only—never commit real values.**
+
+| Variable | Used by |
+| --- | --- |
+| `OPENAI_API_KEY` | Server chat |
+| `OPENAI_MODEL` | Server chat (default `gpt-4o-mini`) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Browser + server Supabase |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser + server Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server routes, cron, portfolio writes |
+| `CRON_SECRET` | `/api/cron/morning-checkin` |
+
+Template: [`apps/buddy-web/.env.example`](apps/buddy-web/.env.example).
+
+**Supabase dashboard:** expose the `buddy` schema under **Project → API → Exposed schemas** so the JS client can read portfolio tables.
+
+---
+
+## Local development
+
+**Prerequisites:** Node.js 20+, npm, a Supabase project with migrations applied, OpenAI API key, Google OAuth configured in Supabase for your redirect URL (`http://localhost:3000/auth/callback`).
 
 ```bash
 git clone https://github.com/poojabernice97-prog/buddy-works.git
-cd buddy-works
+cd buddy-works/apps/buddy-web
 cp .env.example .env
+# Fill in .env (see table above)
+
+npm install
+npm run dev
 ```
 
-In `.env`:
+Open [http://localhost:3000](http://localhost:3000), sign in with Google, and use the Buddy home dashboard.
 
-```dotenv
-TENANT_PACKAGE_DIR=../buddy/tenant
-# Model credentials (e.g. openai-api-key) — see .env.example
-# OPENBOT_SINGLE_USER=true   # convenient for local smoke tests
-```
+**Supabase migrations (local or hosted):**
 
 ```bash
-bun install --frozen-lockfile
-bash scripts/start.sh          # full stack — see docs/development.md
-bun test buddy/tests           # Buddy tenant package tests
+cd supabase   # from repo root
+supabase start          # optional: local Docker
+supabase db reset       # applies migrations under supabase/migrations/
 ```
 
-Open the app (default [http://localhost:3010](http://localhost:3010)), start a **Buddy** channel, and chat with the router coworker.
+---
 
-## Supabase setup
+## Scripts (`apps/buddy-web`)
 
-**Hosted project ref (non-secret):** `zkpvtzefdtovhyoybbdq` (us-west-2).
-
-| Piece | Purpose |
+| Script | Command |
 | --- | --- |
-| `supabase/migrations/` | `buddy` schema: portfolio tables, profiles, private thoughts, memory sync; RLS owner-scoped |
-| `buddy/lib/` | Pushback trigger detector and trade-off brief validation (unit-tested) |
-| `buddy/server/memory-client.ts` | Server-side Supabase helpers (service role; Supabase JS `buddy` schema — expose schema in API settings) |
-| `supabase/migrations/20261114000000_buddy_phase_1b_uploads.sql` | `buddy-uploads` bucket, storage RLS, idempotent service-role grants |
-| `supabase/functions/buddy-event-webhook/` | External event webhook (**stub**, returns 501) |
+| Dev server | `npm run dev` |
+| Production build | `npm run build` (runs `prebuild` to install `buddy/` deps) |
+| Start production | `npm run start` |
+| Typecheck | `npm run typecheck` |
+| Lint | `npm run lint` |
+| Tests | `npm run test` |
 
-**Local:**
+From repo root, OpenBot uses **Bun** (`bun install`, `bun test buddy/tests`)—see [docs/development.md](docs/development.md) if you run the full OpenBot stack.
 
-```bash
-supabase start          # Docker
-supabase db reset       # apply migrations
-```
+---
 
-**Link to hosted project (owner):**
+## Deploy to Vercel
 
-```bash
-supabase link --project-ref zkpvtzefdtovhyoybbdq
-supabase db push        # when ready — uses your login, not repo secrets
-```
+1. Import the GitHub repo in Vercel.
+2. Set **Root Directory** to `apps/buddy-web`.
+3. Add all [environment variables](#environment-variables) in the Vercel dashboard.
+4. Deploy. Cron jobs are defined in [`apps/buddy-web/vercel.json`](apps/buddy-web/vercel.json) (`/api/cron/morning-checkin` on weekdays).
 
-Add to `.env` (never commit real values):
+Ensure `CRON_SECRET` is set in Vercel so cron invocations authenticate.
 
-```dotenv
-SUPABASE_URL=
-SUPABASE_PUBLISHABLE_KEY=
-SUPABASE_SERVICE_ROLE_KEY=   # server-side only
-```
+### Vercel Cron
+
+Schedule in `vercel.json`: `0 17 * * 1-5` (UTC, weekdays). The route validates `CRON_SECRET`, loads profile owner IDs, runs the Hermes morning check-in per user, and appends results to `private_thoughts`.
+
+---
+
+## Roadmap
+
+- **Connect real project data** — Import or sync live portfolio rows instead of sample-only empty states.
+- **Ticketing** — Jira, Linear, and similar for RAID ↔ issue linking.
+- **Meeting transcripts** — Zoom/Meet/Teams ingestion beyond manual file upload.
+- **Slack & email** — Read context and send only through explicit user-approved channels (draft-first model stays).
+
+---
 
 ## Built on OpenBot
 
-Buddy-works imports **[OpenBot](https://github.com/CopilotKit/openbot) v1.0.2** (MIT) as its runtime: modular, self-hostable AI coworkers with enterprise-grade approvals and audit.
+Buddy shares DNA with **[OpenBot](https://github.com/CopilotKit/openbot)** (MIT) for approvals, audit, and multi-coworker patterns. The **Vercel-hosted product** is the standalone Next app in `apps/buddy-web`. Upstream notes: [UPSTREAM.md](UPSTREAM.md) · [NOTICE](NOTICE).
 
-- **Upstream upgrades:** [UPSTREAM.md](UPSTREAM.md) (`git remote` name: `upstream`)
-- **Original OpenBot README (downloads, K8s, full feature list):** [docs/openbot/README.md](docs/openbot/README.md)
-- **Licensing:** OpenBot’s [LICENSE](LICENSE) and copyright remain intact; [NOTICE](NOTICE) explains derivation.
+**CopilotKit Intelligence** is not included in this repo and is not required for Buddy.
 
-**CopilotKit Intelligence** is a separate commercial product. It is **not** included in this repository and **not** sublicensed here. Self-hosted Buddy does not require Intelligence; if you connect it, that is under CopilotKit’s terms for that product.
+---
 
 ## Contributing & security
 
