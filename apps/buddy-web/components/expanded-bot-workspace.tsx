@@ -253,10 +253,10 @@ export function ExpandedBotWorkspace({
             {messages.length === 0 ? (
               <div className="flex flex-col items-center py-10 text-center">
                 <CoworkerAvatar id={botId} size={64} className="mb-4" />
-                <h2 className="text-[20px] font-semibold text-[var(--text-primary)]">
+                <h2 className="text-[22px] font-semibold tracking-tight text-ink">
                   Hi, let&apos;s get rolling!
                 </h2>
-                <p className="mt-2 max-w-md text-[14px] text-[var(--text-secondary)]">
+                <p className="mt-2 max-w-md text-[14px] leading-relaxed text-ink-muted">
                   {bot.role}
                 </p>
                 <div className="mt-8 flex max-w-lg flex-wrap justify-center gap-2">
@@ -292,18 +292,25 @@ export function ExpandedBotWorkspace({
               ))
             )}
             {loading ? (
-              <p className="text-[13px] text-[var(--text-secondary)]">{bot.name} is typing…</p>
+              <p className="flex items-center gap-2 text-[13px] text-ink-muted">
+                <span className="inline-flex gap-1" aria-hidden>
+                  <span className="typing-dot" />
+                  <span className="typing-dot" />
+                  <span className="typing-dot" />
+                </span>
+                {bot.name} is typing…
+              </p>
             ) : null}
             {status ? (
-              <p className="mt-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-[13px] text-[#B91C1C]">
+              <p className="mt-2 rounded-xl border border-[#fecdd3] bg-danger-soft px-3 py-2 text-[13px] text-[#be123c]" role="alert">
                 {status}
               </p>
             ) : null}
           </div>
         </div>
 
-        <footer className="shrink-0 border-t border-[var(--border-subtle)] bg-white/95 px-4 py-4 backdrop-blur-sm">
-          <div className="mx-auto flex w-full max-w-[820px] items-end gap-2 rounded-2xl border border-[var(--border-accent)] bg-white px-3 py-2.5 shadow-[var(--shadow-card)]">
+        <footer className="shrink-0 border-t border-line bg-white/95 px-4 py-4 backdrop-blur-sm">
+          <div className="composer mx-auto flex w-full max-w-[820px] items-end gap-2 px-3 py-2.5">
             <button
               type="button"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--color-blue-soft)]"
@@ -515,7 +522,7 @@ function MemoryPanel({
         ))}
       </div>
       {portfolioError ? (
-        <p className="text-[#B91C1C]">{portfolioError}</p>
+        <p className="text-[#be123c]">{portfolioError}</p>
       ) : !portfolio ? (
         <p className="text-[var(--text-secondary)]">Loading…</p>
       ) : tab === "projects" ? (

@@ -341,3 +341,21 @@ export const SAMPLE_PORTFOLIO: SamplePortfolioBundle = {
 };
 
 export const SAMPLE_STAKEHOLDER = STAKEHOLDER;
+
+/** Weekly KPI snapshots for the sample portfolio; the last entry matches today's sample KPIs. */
+export const SAMPLE_KPI_HISTORY: readonly {
+  date: string;
+  activeProjects: number;
+  onTrack: number;
+  atRisk: number;
+  openRisksBlockers: number;
+}[] = [
+  { date: "2026-10-19", activeProjects: 3, onTrack: 2, atRisk: 1, openRisksBlockers: 5 },
+  { date: "2026-10-26", activeProjects: 3, onTrack: 2, atRisk: 1, openRisksBlockers: 6 },
+  { date: "2026-11-02", activeProjects: 4, onTrack: 3, atRisk: 1, openRisksBlockers: 6 },
+  { date: "2026-11-09", activeProjects: 4, onTrack: 3, atRisk: 1, openRisksBlockers: 8 },
+  { date: "2026-11-16", activeProjects: 4, onTrack: 3, atRisk: 1, openRisksBlockers: 9 },
+  { date: "2026-11-23", activeProjects: 4, onTrack: 2, atRisk: 2, openRisksBlockers: 10 },
+  { date: "2026-11-30", activeProjects: 4, onTrack: 2, atRisk: 2, openRisksBlockers: 12 },
+  { date: "2026-12-07", activeProjects: 4, onTrack: 2, atRisk: 2, openRisksBlockers: 11 },
+];

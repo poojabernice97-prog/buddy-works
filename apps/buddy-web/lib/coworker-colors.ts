@@ -1,8 +1,8 @@
 import type { CoworkerId } from "@buddy/lib/coworkers/definitions";
 
 export const COWORKER_HEX: Record<CoworkerId, string> = {
-  buddy: "#8B5CF6",
-  hermes: "#3B82F6",
-  athena: "#22C55E",
-  hercules: "#F97316",
+  buddy: "#7C3AED",
+  hermes: "#4F46E5",
+  athena: "#9333EA",
+  hercules: "#A21CAF",
 };

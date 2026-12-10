@@ -84,13 +84,12 @@ export function DraftDrawer({
         role="dialog"
         aria-label="Message draft"
       >
-        <header className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
-          <h2 className="text-[17px] font-semibold text-[#111827]">Message draft</h2>
-          <button
-            type="button"
-            className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-[13px] hover:bg-[#F9FAFB]"
-            onClick={onClose}
-          >
+        <header className="flex items-center justify-between border-b border-line px-5 py-4">
+          <div>
+            <p className="eyebrow">Unsent</p>
+            <h2 className="mt-0.5 text-[17px] font-semibold tracking-tight text-ink">Message draft</h2>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
             Close
           </button>
         </header>
@@ -103,7 +102,7 @@ export function DraftDrawer({
             <MeetingFields draft={draft} onChange={setDraft} />
           )}
           {error ? (
-            <p className="mt-3 text-[13px] text-[#B91C1C]">{error}</p>
+            <p className="mt-3 text-[13px] text-[#be123c]" role="alert">{error}</p>
           ) : null}
         </div>
         <footer className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] px-5 py-4">
@@ -189,7 +188,7 @@ export function DraftDrawer({
           ) : null}
         </footer>
         {toast ? (
-          <p className="pointer-events-none absolute bottom-20 left-1/2 -translate-x-1/2 rounded-full bg-[#18181B] px-3 py-1.5 text-[12px] text-white">
+          <p className="pointer-events-none absolute bottom-20 left-1/2 -translate-x-1/2 rounded-full bg-ink px-3 py-1.5 text-[12px] text-white shadow-raised">
             {toast}
           </p>
         ) : null}
@@ -208,26 +207,26 @@ function EmailFields({
   return (
     <div className="space-y-3 text-[13px]">
       <label className="block">
-        <span className="text-[#6B7280]">To</span>
+        <span className="field-label">To</span>
         <input
-          className="mt-1 w-full rounded-lg border border-[#E5E7EB] px-3 py-2"
+          className="input"
           value={draft.to}
           onChange={(e) => onChange({ ...draft, to: e.target.value })}
         />
       </label>
       <label className="block">
-        <span className="text-[#6B7280]">Subject</span>
+        <span className="field-label">Subject</span>
         <input
-          className="mt-1 w-full rounded-lg border border-[#E5E7EB] px-3 py-2"
+          className="input"
           value={draft.subject}
           onChange={(e) => onChange({ ...draft, subject: e.target.value })}
         />
       </label>
       <label className="block">
-        <span className="text-[#6B7280]">Body</span>
+        <span className="field-label">Body</span>
         <textarea
           rows={12}
-          className="mt-1 w-full rounded-lg border border-[#E5E7EB] px-3 py-2"
+          className="input"
           value={draft.body}
           onChange={(e) => onChange({ ...draft, body: e.target.value })}
         />
@@ -246,18 +245,18 @@ function SlackFields({
   return (
     <div className="space-y-3 text-[13px]">
       <label className="block">
-        <span className="text-[#6B7280]">Recipient</span>
+        <span className="field-label">Recipient</span>
         <input
-          className="mt-1 w-full rounded-lg border border-[#E5E7EB] px-3 py-2"
+          className="input"
           value={draft.recipient}
           onChange={(e) => onChange({ ...draft, recipient: e.target.value })}
         />
       </label>
       <label className="block">
-        <span className="text-[#6B7280]">Message</span>
+        <span className="field-label">Message</span>
         <textarea
           rows={12}
-          className="mt-1 w-full rounded-lg border border-[#E5E7EB] px-3 py-2"
+          className="input"
           value={draft.body}
           onChange={(e) => onChange({ ...draft, body: e.target.value })}
         />
@@ -276,26 +275,26 @@ function MeetingFields({
   return (
     <div className="space-y-3 text-[13px]">
       <label className="block">
-        <span className="text-[#6B7280]">Title</span>
+        <span className="field-label">Title</span>
         <input
-          className="mt-1 w-full rounded-lg border border-[#E5E7EB] px-3 py-2"
+          className="input"
           value={draft.title}
           onChange={(e) => onChange({ ...draft, title: e.target.value })}
         />
       </label>
       <label className="block">
-        <span className="text-[#6B7280]">Attendees</span>
+        <span className="field-label">Attendees</span>
         <input
-          className="mt-1 w-full rounded-lg border border-[#E5E7EB] px-3 py-2"
+          className="input"
           value={draft.attendees}
           onChange={(e) => onChange({ ...draft, attendees: e.target.value })}
         />
       </label>
       <label className="block">
-        <span className="text-[#6B7280]">Agenda</span>
+        <span className="field-label">Agenda</span>
         <textarea
           rows={12}
-          className="mt-1 w-full rounded-lg border border-[#E5E7EB] px-3 py-2"
+          className="input"
           value={draft.agenda}
           onChange={(e) => onChange({ ...draft, agenda: e.target.value })}
         />
