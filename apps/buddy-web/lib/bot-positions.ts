@@ -80,8 +80,9 @@ function normalizeLoadedPositions(
   const layout = getBotRailLayout();
   const looksLikeViewportCoords = FLOATING_BOT_IDS.some((id) => {
     const p = merged[id];
-    if (layout.horizontal) return p.y > layout.h + 40;
-    return p.x > layout.w + 24;
+    // A coordinate past the rail belongs to the other orientation (side rail vs bottom bar).
+    if (layout.horizontal) return p.y > layout.h || p.x > layout.w;
+    return p.x > layout.w || p.y > layout.h;
   });
   if (looksLikeViewportCoords) {
     return defaults;

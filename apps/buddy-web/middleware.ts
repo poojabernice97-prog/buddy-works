@@ -39,6 +39,10 @@ export async function middleware(request: NextRequest) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    // Logged-out visitors see the marketing page; everything else still requires sign-in.
+    if (pathname === "/") {
+      return supabaseResponse;
+    }
     const login = request.nextUrl.clone();
     login.pathname = "/login";
     login.searchParams.set("next", pathname);

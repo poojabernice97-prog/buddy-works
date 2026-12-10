@@ -6,9 +6,17 @@ import {
   FloatingBots,
   WorkspaceDropTarget,
 } from "@/components/floating-bots";
-import { CONTENT_RAIL_OFFSET_CLASS } from "@/lib/bot-rail";
 import { MarkdownContent } from "@/components/markdown-content";
+import { OnboardingFlow } from "@/components/onboarding-flow";
 import { ProgramAnalyticsDashboard } from "@/components/program-analytics-dashboard";
+import { CONTENT_RAIL_OFFSET_CLASS } from "@/lib/bot-rail";
+import {
+  createOnboardingRecord,
+  isOnboardingComplete,
+  loadOnboardingRecord,
+  ONBOARDING_METADATA_KEY,
+  saveOnboardingRecord,
+} from "@/lib/onboarding";
 import { isFloatingBotId, type FloatingBotId } from "@/lib/floating-bot-ids";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -76,6 +84,8 @@ export function BuddyWorkspace() {
   const [dragTargetActive, setDragTargetActive] = useState(false);
   const [draggingBotName, setDraggingBotName] = useState<string | null>(null);
   const [userLabel, setUserLabel] = useState("Signed in");
+  const [userId, setUserId] = useState<string | null>(null);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
@@ -135,14 +145,48 @@ export function BuddyWorkspace() {
 
   useEffect(() => {
     void loadPortfolio();
-    void createSupabaseBrowserClient().auth.getUser().then(({ data }) => {
-      const u = data.user;
-      if (u?.email) setUserLabel(u.email);
-      else if (u?.user_metadata?.full_name) {
-        setUserLabel(String(u.user_metadata.full_name));
-      }
-    });
+    let supabase;
+    try {
+      supabase = createSupabaseBrowserClient();
+    } catch {
+      return;
+    }
+    void supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        const u = data.user;
+        if (!u) return;
+        setUserId(u.id);
+        if (u.email) setUserLabel(u.email);
+        else if (u.user_metadata?.full_name) {
+          setUserLabel(String(u.user_metadata.full_name));
+        }
+        const done = isOnboardingComplete({
+          stored: loadOnboardingRecord(u.id),
+          metadataValue: u.user_metadata?.[ONBOARDING_METADATA_KEY],
+        });
+        if (!done) setOnboardingOpen(true);
+      })
+      .catch(() => {
+        // Session lookup failed; the workspace still renders on sample data.
+      });
   }, [loadPortfolio]);
+
+  const finishOnboarding = useCallback((skipped: boolean) => {
+    const record = createOnboardingRecord(skipped);
+    saveOnboardingRecord(record, userId);
+    setOnboardingOpen(false);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      void supabase.auth
+        .updateUser({ data: { [ONBOARDING_METADATA_KEY]: record.completedAt } })
+        .catch(() => {
+          // localStorage already keeps the tour from repeating on this browser.
+        });
+    } catch {
+      // No browser client configured; the local record still suppresses a repeat.
+    }
+  }, [userId]);
 
   const chatApi = useCallback(
     async (
@@ -379,49 +423,54 @@ export function BuddyWorkspace() {
 
   return (
     <div className={`relative flex h-dvh w-screen min-h-0 flex-col overflow-hidden bg-[var(--bg-page)] text-[var(--text-primary)] ${CONTENT_RAIL_OFFSET_CLASS}`}>
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-white/80 px-4 backdrop-blur-sm sm:px-6">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-white/85 px-4 backdrop-blur-md sm:px-6">
         <button
           type="button"
           onClick={goHome}
-          className="flex min-w-0 items-center gap-2 rounded-lg py-1 pr-2 hover:bg-[#F9FAFB]"
+          className="flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-brand-50"
         >
-          <CoworkerAvatar id="buddy" size={32} />
-          <span className="text-[16px] font-semibold text-[#111827]">Buddy</span>
+          <CoworkerAvatar id="buddy" size={28} />
+          <span className="text-[15px] font-semibold tracking-tight text-ink">Buddy</span>
         </button>
         <div className="hidden min-w-0 flex-1 justify-center px-4 sm:flex">
           {buddyView === "chat" ? (
-            <button
-              type="button"
-              onClick={backToAnalytics}
-              className="rounded-full border border-[#E5E7EB] px-3 py-1.5 text-[12px] font-medium text-[#6B7280] hover:bg-[#F9FAFB]"
-            >
-              ← Back to Analytics
+            <button type="button" onClick={backToAnalytics} className="btn btn-secondary btn-sm">
+              <BackIcon />
+              Back to analytics
             </button>
-          ) : null}
+          ) : (
+            <p className="truncate text-[12px] text-ink-subtle">Portfolio · drafts stay unsent</p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            className="btn-action btn-action--primary !rounded-full"
-            onClick={startBuddyNewChat}
+            className="btn btn-ghost btn-sm"
+            onClick={() => setOnboardingOpen(true)}
           >
-            + New chat
+            Tour
           </button>
-          <span className="hidden items-center gap-2 rounded-full border border-[#E5E7EB] bg-white pl-1 pr-2 py-1 sm:flex">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F3F4F6] text-[12px] font-semibold text-[#111827]">
+          <button type="button" className="btn btn-primary" onClick={startBuddyNewChat}>
+            <PlusIcon />
+            <span className="hidden min-[420px]:inline">New chat</span>
+          </button>
+          <span className="hidden items-center gap-2 rounded-full border border-line bg-white py-1 pr-1.5 pl-1 sm:flex">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-100 text-[12px] font-semibold text-brand-800">
               {userInitial(userLabel)}
             </span>
-            <span className="max-w-[120px] truncate text-[11px] text-[#6B7280]">
-              {userLabel}
-            </span>
-            <button
-              type="button"
-              className="text-[11px] font-medium text-[#111827] hover:underline"
-              onClick={() => void signOut()}
-            >
+            <span className="max-w-[140px] truncate text-[12px] text-ink-muted">{userLabel}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>
               Sign out
             </button>
           </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-sm sm:hidden"
+            aria-label="Sign out"
+            onClick={() => void signOut()}
+          >
+            <SignOutIcon />
+          </button>
         </div>
       </header>
 
@@ -433,29 +482,30 @@ export function BuddyWorkspace() {
             <div className="flex w-full min-h-0 flex-1 flex-col gap-6">
               <div className="flex flex-col items-start text-left lg:flex-row lg:items-center lg:justify-between lg:gap-6">
                 <div className="flex items-start gap-4">
-                  <CoworkerAvatar id="buddy" size={56} className="shrink-0" />
+                  <CoworkerAvatar id="buddy" size={52} className="shrink-0" />
                   <div>
-                    <h1 className="text-[24px] font-semibold text-[#111827]">Buddy</h1>
-                    <p className="mt-1 max-w-2xl text-[14px] text-[#6B7280]">
-                      Your central AI coworker for any question and cross-project analytics
+                    <p className="eyebrow">Home</p>
+                    <h1 className="page-title mt-1">Buddy</h1>
+                    <p className="mt-1 max-w-2xl text-[14px] leading-relaxed text-ink-muted">
+                      Portfolio health, drill-downs, and cross-project questions. Hermes, Athena, and Hercules
+                      sit in the rail when you need a sub-agent.
                     </p>
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2 lg:mt-0">
-                  <button
-                    type="button"
-                    className="btn-action btn-action--primary !rounded-full"
-                    onClick={startBuddyNewChat}
-                  >
-                    + New chat
+                  <button type="button" className="btn btn-primary" onClick={startBuddyNewChat}>
+                    <PlusIcon />
+                    New chat
                   </button>
                   {botChats.buddy.threads.length > 0 ? (
                     <button
                       type="button"
-                      className="rounded-full border border-[#E5E7EB] px-4 py-2.5 text-[13px] font-medium text-[#111827] hover:bg-[#F9FAFB]"
+                      className="btn btn-secondary"
                       onClick={() => setHistoryOpen((v) => !v)}
+                      aria-expanded={historyOpen}
                     >
-                      Chat history ({botChats.buddy.threads.length})
+                      Chat history
+                      <span className="badge tabular-nums">{botChats.buddy.threads.length}</span>
                     </button>
                   ) : null}
                 </div>
@@ -490,16 +540,13 @@ export function BuddyWorkspace() {
             >
               <div className="mx-auto w-full max-w-4xl lg:max-w-5xl">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:hidden">
-                  <button
-                    type="button"
-                    onClick={backToAnalytics}
-                    className="text-[12px] font-medium text-[#6B7280] hover:text-[#111827]"
-                  >
-                    ← Back to Analytics
+                  <button type="button" onClick={backToAnalytics} className="btn btn-ghost btn-sm">
+                    <BackIcon />
+                    Analytics
                   </button>
                   <button
                     type="button"
-                    className="text-[12px] font-medium text-[#111827]"
+                    className="btn btn-ghost btn-sm"
                     onClick={() => setHistoryOpen((v) => !v)}
                   >
                     History
@@ -528,21 +575,15 @@ export function BuddyWorkspace() {
                     </div>
                   </div>
                 ))}
-                {loading ? (
-                  <p className="text-[13px] text-[#6B7280]">Buddy is typing…</p>
-                ) : null}
-                {status ? (
-                  <p className="mt-2 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-[13px] text-[#B91C1C]">
-                    {status}
-                  </p>
-                ) : null}
+                {loading ? <TypingLine name="Buddy" /> : null}
+                {status ? <ErrorNote message={status} /> : null}
               </div>
             </Panel>
-            <Panel className="shrink-0 border-t border-[#E5E7EB] bg-white px-4 py-4 sm:px-8 lg:px-12">
-              <div className="mx-auto flex w-full max-w-4xl items-end gap-2 rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 shadow-sm lg:max-w-5xl">
+            <Panel className="shrink-0 border-t border-line bg-white/90 px-4 py-4 backdrop-blur-sm sm:px-8 lg:px-12">
+              <div className="composer mx-auto flex w-full max-w-4xl items-end gap-2 px-2 py-2 lg:max-w-5xl">
                 <button
                   type="button"
-                  className="rounded-lg px-2 py-1 text-[12px] text-[#6B7280] hover:bg-[#F9FAFB]"
+                  className="btn btn-ghost btn-sm"
                   onClick={() => setUploadOpen(true)}
                 >
                   Files
@@ -553,7 +594,7 @@ export function BuddyWorkspace() {
                   onChange={(e) => setInput(e.target.value)}
                   rows={1}
                   placeholder="Ask Buddy anything about your program…"
-                  className="max-h-28 min-w-0 flex-1 resize-none border-0 bg-transparent text-[14px] outline-none"
+                  className="max-h-28 min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-[14px] outline-none placeholder:text-ink-subtle"
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
@@ -603,6 +644,13 @@ export function BuddyWorkspace() {
         />
       ) : null}
 
+      <OnboardingFlow
+        open={onboardingOpen}
+        pushback={pushback}
+        onPushbackChange={(level) => void onPushbackChange(level)}
+        onComplete={finishOnboarding}
+      />
+
       {uploadOpen ? (
         <UploadModal
           uploadLabel={uploadLabel}
@@ -629,18 +677,18 @@ function BuddyHistoryList({
 }) {
   if (threads.length === 0) return null;
   return (
-    <ul className="mt-4 w-full max-w-md space-y-1 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2 text-left">
+    <ul className="card mt-4 w-full max-w-md space-y-1 p-2 text-left">
       {threads.map((t) => (
         <li key={t.id}>
           <button
             type="button"
             onClick={() => onSelect(t.id)}
             className={`w-full rounded-lg px-3 py-2 text-left ${
-              t.id === activeId ? "bg-white shadow-sm" : "hover:bg-white/80"
+              t.id === activeId ? "bg-brand-50 ring-1 ring-brand-200" : "hover:bg-surface-muted"
             }`}
           >
-            <p className="truncate text-[13px] font-medium text-[#111827]">{t.title}</p>
-            <p className="truncate text-[11px] text-[#6B7280]">
+            <p className="truncate text-[13px] font-medium text-ink">{t.title}</p>
+            <p className="truncate text-[11px] text-ink-muted">
               {lastPreview(t.messages) || formatRelativeTime(t.updatedAt)}
             </p>
           </button>
@@ -669,22 +717,23 @@ function UploadModal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/25 p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       role="presentation"
     >
+      <button type="button" className="scrim absolute inset-0" aria-label="Close upload" onClick={onClose} />
       <Panel
-        className="w-full max-w-[420px] rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-lg"
+        className="card relative w-full max-w-[420px] p-5 shadow-overlay"
         role="dialog"
         aria-labelledby="upload-title"
       >
-        <h2 id="upload-title" className="text-[17px] font-semibold text-[#111827]">
+        <h2 id="upload-title" className="text-[17px] font-semibold tracking-tight text-ink">
           Upload transcript
         </h2>
-        <p className="mt-1 text-[13px] text-[#6B7280]">.txt, .md, .csv, or .json</p>
-        <label className="mt-4 block text-[13px] text-[#111827]">
-          Label
+        <p className="mt-1 text-[13px] text-ink-muted">.txt, .md, .csv, or .json</p>
+        <label className="mt-4 block text-[13px] text-ink">
+          <span className="field-label">Label</span>
           <input
-            className="mt-1 w-full rounded-lg border border-[#E5E7EB] px-3 py-2"
+            className="input"
             value={uploadLabel}
             onChange={(e) => setUploadLabel(e.target.value)}
           />
@@ -692,21 +741,21 @@ function UploadModal({
         <input
           type="file"
           accept=".txt,.md,.csv,.json"
-          className="mt-3 w-full text-[13px]"
+          className="mt-3 w-full text-[13px] text-ink-muted"
           onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
         />
         <div className="mt-5 flex gap-2">
           <button
             type="button"
             disabled={!uploadFile || loading}
-            className="rounded-lg bg-[#18181B] px-4 py-2 text-[13px] font-medium text-white disabled:opacity-40"
+            className="btn btn-primary"
             onClick={onSubmit}
           >
             Upload
           </button>
           <button
             type="button"
-            className="rounded-lg border border-[#E5E7EB] px-4 py-2 text-[13px]"
+            className="btn btn-secondary"
             onClick={onClose}
           >
             Cancel
@@ -750,8 +799,53 @@ function userInitial(label: string): string {
 
 function SendIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
       <path d="M12 19V5M5 12l7-7 7 7" />
     </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+function BackIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+      <path d="M15 6 9 12l6 6" />
+    </svg>
+  );
+}
+
+function SignOutIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M9 6H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3M14 16l4-4-4-4M18 12H9" />
+    </svg>
+  );
+}
+
+function TypingLine({ name }: { name: string }) {
+  return (
+    <p className="flex items-center gap-2 text-[13px] text-ink-muted">
+      <span className="inline-flex gap-1" aria-hidden>
+        <span className="typing-dot" />
+        <span className="typing-dot" />
+        <span className="typing-dot" />
+      </span>
+      {name} is typing…
+    </p>
+  );
+}
+
+function ErrorNote({ message }: { message: string }) {
+  return (
+    <p className="mt-2 rounded-lg border border-[#fecdd3] bg-danger-soft px-3 py-2 text-[13px] text-[#be123c]" role="alert">
+      {message}
+    </p>
   );
 }
